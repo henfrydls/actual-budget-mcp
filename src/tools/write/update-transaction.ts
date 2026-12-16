@@ -5,7 +5,7 @@ import { ensureConnection } from '../../connection.js';
 import { amountToCents, formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
 import { resolveCategoryId, resolvePayeeName } from '../../utils/resolvers.js';
-import { updatePreservingChildAmount } from '../../utils/transactions.js';
+import { requireTransaction, updatePreservingChildAmount } from '../../utils/transactions.js';
 import { describeError } from '../../utils/errors.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
@@ -33,6 +33,15 @@ export interface UpdateTransactionInput {
  */
 export async function updateTransactionFields(input: UpdateTransactionInput): Promise<string[]> {
   await ensureConnection();
+
+  const given = [input.amount, input.payee, input.category, input.date, input.notes, input.cleared];
+  if (given.every((value) => value === undefined)) {
+    throw new Error('No fields to update. Provide at least one field to change.');
+  }
+
+  // Before any field is resolved, because the payee branch below can create a
+  // payee, and that would outlive the refusal (#296).
+  await requireTransaction(input.transaction_id, 'updated');
 
   const updates: Record<string, unknown> = {};
   const changes: string[] = [];
@@ -82,10 +91,6 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   if (input.cleared !== undefined) {
     updates.cleared = input.cleared;
     changes.push(`Cleared → ${input.cleared}`);
-  }
-
-  if (changes.length === 0) {
-    throw new Error('No fields to update. Provide at least one field to change.');
   }
 
   // #25/#44: the guard that preserves a sub-transaction's amount lives in
