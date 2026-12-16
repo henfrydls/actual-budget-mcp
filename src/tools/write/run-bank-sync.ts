@@ -6,12 +6,17 @@ import { resolveAccountId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
-import { describeSync, countLinkedAccounts, isAccountLinked, type SyncOutcome } from '../../utils/bank-sync-report.js';
+import {
+  describeEachSync,
+  describeSync,
+  linkedAccounts,
+  syncEachAccount,
+} from '../../utils/bank-sync-report.js';
 
 export function registerRunBankSync(server: McpServer): void {
   server.tool(
     'run_bank_sync',
-    'Sync bank transactions from linked accounts (GoCardless/SimpleFIN). Syncs a specific account or all linked accounts if none specified.',
+    'Sync bank transactions from linked accounts (GoCardless/SimpleFIN). Syncs a specific account, or all linked accounts if none is specified; then it keeps going past an account that fails and reports each account, with the provider error for the ones that failed.',
     {
       account: z
         .string()
@@ -30,13 +35,15 @@ export function registerRunBankSync(server: McpServer): void {
         await ensureConnection();
 
         const accounts = await api.getAccounts();
+        const linked = await linkedAccounts();
 
         if (account) {
           const accountId = await resolveAccountId(account);
           const acct = accounts.find((a) => a.id === accountId);
           const name = acct?.name || accountId;
+          const target = linked.find((a) => a.id === accountId);
 
-          if (!(await isAccountLinked(accountId))) {
+          if (!target) {
             return {
               content: [
                 {
@@ -47,28 +54,30 @@ export function registerRunBankSync(server: McpServer): void {
             };
           }
 
-          const outcome = (await api.runBankSync({ accountId })) as unknown as
-            | SyncOutcome
-            | undefined;
+          const [result] = await syncEachAccount([target]);
           await syncNow();
 
+          if (result.error !== undefined) {
+            return {
+              content: [{ type: 'text', text: `Bank sync failed for ${name}. ${result.error}` }],
+              isError: true,
+            };
+          }
           return {
             content: [
               {
                 type: 'text',
                 text: [
                   `Bank sync completed for: ${name}`,
-                  ...(await describeSync(outcome, accounts)),
+                  ...(await describeSync(result.outcome, accounts)),
                 ].join('\n'),
               },
             ],
           };
         }
 
-        // Sync all accounts (no arg = all)
-        const linked = await countLinkedAccounts();
-
-        if (linked === 0) {
+        // No account given: every linked one, past any that fail (#300).
+        if (linked.length === 0) {
           return {
             content: [
               {
@@ -79,17 +88,14 @@ export function registerRunBankSync(server: McpServer): void {
           };
         }
 
-        const outcome = (await api.runBankSync()) as unknown as SyncOutcome | undefined;
+        const synced = await syncEachAccount(linked);
         await syncNow();
 
-        const header = `Bank sync completed for ${linked} linked ${linked === 1 ? 'account' : 'accounts'}.`;
         return {
-          content: [
-            {
-              type: 'text',
-              text: [header, ...(await describeSync(outcome, accounts))].join('\n'),
-            },
-          ],
+          content: [{ type: 'text', text: (await describeEachSync(synced, accounts)).join('\n') }],
+          // An error only when nothing worked. A partial result is a result,
+          // and the failed accounts are named in it.
+          ...(synced.every((s) => s.error !== undefined) ? { isError: true } : {}),
         };
       } catch (error) {
         const message = describeError(error);
