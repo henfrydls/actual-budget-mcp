@@ -297,9 +297,8 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
   }
 
   // Through the same conversion as every other amount, rather than a hundred
-  // written here: in a currency with no decimal places a bound of 100 was
-  // being compared against rows a hundred times smaller, so the filter
-  // returned nothing and said so as if the budget held nothing (#141).
+  // written here, so the bound and the rows are at the same scale whatever
+  // the currency (#141; see money.ts).
   if (min_amount !== undefined) {
     const minCents = amountToCents(min_amount);
     allTransactions = allTransactions.filter((t) => t.amount >= minCents);

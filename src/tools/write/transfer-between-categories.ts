@@ -8,7 +8,7 @@ import { resolveCategoryId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
 import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { isIncome } from '../../utils/income.js';
-import { budgetCurrencyCode } from '../../utils/currency.js';
+import { budgetCurrencyCode, budgetDecimalPlaces } from '../../utils/currency.js';
 import { syncNow } from '../../utils/sync-clock.js';
 import { queueBudgetWrite } from '../../utils/budget-writes.js';
 
@@ -163,11 +163,11 @@ async function resolveEndpoint(input: string): Promise<string> {
  *   - the date in English with a padded day, which is what the engine writes
  *     from this server: it formats with the language preference, and nothing
  *     in a node process sets one;
- *   - two decimal places whatever the currency, which is `integerToCurrency`
- *     taking the decimal count for the divisor only. In a currency with none
- *     the engine writes `10,000.00` for ten thousand yen. That is the tail of
- *     #115 and it is kept here on purpose, because a line that formats its
- *     figure differently from the ones above it reads as a different figure.
+ *   - the figure, which from Actual 26.12 is `integerToCurrencyWithDecimal`:
+ *     the stored amount over a hundred, shown with the currency's decimal
+ *     count, and two when the budget has none set. Ten thousand yen reads
+ *     `10,000`. In 26.11 it read `10,000.00`, from the other half of the same
+ *     scale mismatch (#115); see `money.ts`.
  *
  * The money is already moved when this runs, so a failure here is reported
  * and not thrown: losing the trail is not losing the money, and saying the
@@ -182,9 +182,10 @@ async function noteMovement(
   try {
     const id = `budget-${month}`;
     const existing = (await api.getNote(id))?.note ?? '';
+    const places = budgetDecimalPlaces();
     const shown = new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: places,
+      maximumFractionDigits: places,
     }).format(centsToAmount(cents));
     const day = new Intl.DateTimeFormat('en-US', { month: 'long', day: '2-digit' }).format(
       new Date(),
@@ -364,33 +365,22 @@ export function registerTransferBetweenCategories(server: McpServer): void {
             //
             // `getCurrency(code)` is `currencies.find((c) => c.code === code) ||
             // currencies[0]`, and `currencies[0]` is `{code: "", name: "None",
-            // decimalPlaces: 2}`. That decimal count is the **divisor** the note is
-            // formatted with, so on a zero-decimal currency the figure came out
-            // wrong by a factor of a hundred: measured, 10,000 cents moved in a JPY
-            // budget wrote `100.00` into the month's note instead of `10,000`
-            // (#115).
-            //
-            // Three of the engine's currencies have no decimal places — IRR, JPY,
-            // KRW — so nobody on DOP could hit it, which is why it went unnoticed.
+            // decimalPlaces: 2}`. The handler formats the figure in the month's
+            // note with that decimal count, so without the code a yen would be
+            // written with two decimals. Since Actual 26.12 the count no longer
+            // changes the figure itself, only the digits shown: the stored
+            // amount is divided by a hundred in every currency (see money.ts).
+            // Before 26.12 it was the divisor, which is what #115 was.
             //
             // The engine does not read the preference itself: measured, with
-            // `defaultCurrencyCode: "JPY"` saved and nothing passed, the note still
-            // said `100.00`. The preference comes from the **synced** store,
-            // `preferences/get`; an earlier version of this comment said the
-            // opposite, from a measurement taken after writing to the metadata
-            // store instead of the one the app writes to. `budgetCurrencyCode`
-            // reads both, synced first, and says why.
+            // `defaultCurrencyCode: "JPY"` saved and nothing passed, the note
+            // ignored it. The preference comes from the **synced** store,
+            // `preferences/get`; `budgetCurrencyCode` reads both stores, synced
+            // first, and says why.
             //
-            // What this does not fix is the trailing `.00`. `integerToCurrency`
-            // takes the decimal count for the divisor only; how many decimals are
-            // shown comes from the budget's number format, which is a different
-            // setting and not this tool's to decide.
             // `undefined` when the budget has no currency set, which is what a
-            // fresh one looks like. Passed either way: the engine's `getCurrency`
-            // treats an absent key and an undefined value identically, both
-            // falling back to its own default, so a conditional spread here would
-            // be a branch with nothing behind it. Mutating one into the other
-            // changed no test, which is how that was found.
+            // fresh one looks like. Passed either way: the engine treats an
+            // absent key and an undefined value identically.
             const payload = {
               month,
               amount: cents,

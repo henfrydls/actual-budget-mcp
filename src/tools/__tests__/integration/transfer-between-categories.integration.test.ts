@@ -815,11 +815,11 @@ describe.skipIf(skip)('transfer_between_categories against the real engine', () 
    * The figure in the note, in a currency with no decimal places (#114,
    * round three).
    *
-   * `integerToCurrency` takes the decimal count for the divisor only, so the
-   * engine writes ten thousand yen into the note as `10,000.00`. The line
-   * written here copies that rather than correcting it: both lines sit in the
-   * same note, and one of them formatting its figure differently would read
-   * as a different amount. The tail of #115.
+   * From Actual 26.12 the engine writes the stored amount over a hundred with
+   * the currency's decimal count, so ten thousand yen is `10,000`. The line
+   * written here copies the engine's: both lines sit in the same note, and
+   * one of them formatting its figure differently would read as a different
+   * amount. Under 26.11 the engine wrote `10,000.00`, the tail of #115.
    */
   describe('the note in a currency with no decimal places', () => {
     let groceries = '';
@@ -832,7 +832,8 @@ describe.skipIf(skip)('transfer_between_categories against the real engine', () 
       }, 'xfer-pool-yen');
       await api.setPreference('defaultCurrencyCode', 'JPY');
       await refreshBudgetDecimalPlaces();
-      await api.setBudgetAmount(thisMonth, groceries, 20000);
+      // ¥20,000, at the two implied decimals every currency is stored at.
+      await api.setBudgetAmount(thisMonth, groceries, 2_000_000);
     }, 60_000);
 
     afterAll(() => {
@@ -856,8 +857,10 @@ describe.skipIf(skip)('transfer_between_categories against the real engine', () 
       expect(ours).toBe(
         (theirs as string).replace('Groceries \u2192 To Budget', 'To Budget \u2192 Groceries'),
       );
-      // Ten thousand yen, written the way the engine writes it.
-      expect(theirs).toContain('10,000.00');
+      // Ten thousand yen, written the way the engine writes it: not a hundred
+      // (what 0.12.0 made it write on 26.12) and no decimals.
+      expect(theirs).toContain('Reassigned 10,000 from');
+      expect(theirs).not.toContain('10,000.00');
     }, 60_000);
   });
 

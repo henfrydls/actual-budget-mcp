@@ -172,11 +172,12 @@ describe('the decimal places Actual gives each currency', () => {
 });
 
 /**
- * The conversions, against the currency the budget is in.
+ * Amounts against the currency the budget is in.
  *
  * `money.ts` is synchronous and called from about thirty places, so it reads a
- * count that is refreshed when a budget opens and after each sync. These are
- * the figures from the issue, in both directions (#141).
+ * count that is refreshed when a budget opens and after each sync. Since
+ * Actual 26.12 the count decides only the digits shown: the stored scale is
+ * two implied decimals in every currency.
  */
 describe('amounts in a currency with no decimal places', () => {
   beforeEach(() => {
@@ -191,26 +192,29 @@ describe('amounts in a currency with no decimal places', () => {
     expect(amountToCents(100)).toBe(10_000);
   });
 
-  it('writes a whole yen once the budget says JPY', async () => {
+  it('stores a yen at two implied decimals, and shows it with none (Actual 26.12)', async () => {
+    // From 26.12 every currency is stored at two implied decimals
+    // (actualbudget/actual#9313): ¥100 is 10,000, the same as $100.00. The
+    // currency's count only decides the digits shown.
     send.mockResolvedValue({ defaultCurrencyCode: 'JPY' });
     expect(await refreshBudgetDecimalPlaces()).toBe(0);
 
-    expect(amountToCents(100)).toBe(100);
-    expect(centsToAmount(1000)).toBe(1000);
-    // The figure from the issue, read back the way it was stored.
-    expect(formatMoney(-1000)).toBe('-1,000');
+    expect(amountToCents(100)).toBe(10_000);
+    expect(centsToAmount(100_000)).toBe(1000);
+    expect(formatMoney(-100_000)).toBe('-1,000');
+    // A stored fraction is shown rather than rounded away, as the app does.
+    expect(formatMoney(150_050)).toBe('1,500.50');
   });
 
   it('calls a round hundred round in whatever the currency is', async () => {
     // The threshold decides whether an amount match is reported as weak
-    // evidence. Written as a hundred in cents, it called every multiple of
-    // 10,000 yen round and nothing else, so in a yen budget a difference of
-    // exactly 100 was presented as a lead worth chasing.
+    // evidence. With every currency stored at two implied decimals, a
+    // hundred yen is 10,000 like a hundred dollars.
     send.mockResolvedValue({ defaultCurrencyCode: 'JPY' });
     await refreshBudgetDecimalPlaces();
-    expect(isRoundHundred(100)).toBe(true);
-    expect(isRoundHundred(133)).toBe(false);
     expect(isRoundHundred(10_000)).toBe(true);
+    expect(isRoundHundred(13_300)).toBe(false);
+    expect(isRoundHundred(100)).toBe(false);
 
     send.mockResolvedValue({ defaultCurrencyCode: 'USD' });
     await refreshBudgetDecimalPlaces();
@@ -241,17 +245,16 @@ describe('amounts in a currency with no decimal places', () => {
   });
 
   it('keeps what it had when the preference cannot be read', async () => {
-    // The dangerous one. A read that failed is not news that the budget has
-    // no currency, and treating it as such put a budget in yen back on
-    // hundredths: a transaction of 100 would be written as 10,000 with
-    // nothing reporting a problem.
+    // A read that failed is not news that the budget has no currency, so
+    // the count it had stays. Since 26.12 that is only how amounts are
+    // shown; before it, losing the count changed what was written.
     send.mockResolvedValue({ defaultCurrencyCode: 'JPY' });
     await refreshBudgetDecimalPlaces();
     expect(budgetDecimalPlaces()).toBe(0);
 
     send.mockRejectedValue(new Error('handler is not a function'));
     expect(await refreshBudgetDecimalPlaces()).toBe(0);
-    expect(amountToCents(100)).toBe(100);
+    expect(formatMoney(100_000)).toBe('1,000');
   });
 
   it('keeps the count when only the store that knows is unreachable', async () => {
@@ -263,7 +266,7 @@ describe('amounts in a currency with no decimal places', () => {
     //
     // `load-prefs` never carries a currency, so when `preferences/get` is the
     // one that fails, counting the other as an answer says "no currency set"
-    // about a budget in yen, and the next write is a hundred times too large.
+    // about a budget in yen.
     send.mockResolvedValue({ defaultCurrencyCode: 'JPY' });
     await refreshBudgetDecimalPlaces();
     expect(budgetDecimalPlaces()).toBe(0);
@@ -273,7 +276,7 @@ describe('amounts in a currency with no decimal places', () => {
       return { id: 'budget-1', budgetName: 'Household' };
     });
     expect(await refreshBudgetDecimalPlaces()).toBe(0);
-    expect(amountToCents(100)).toBe(100);
+    expect(formatMoney(100_000)).toBe('1,000');
   });
 
   it('keeps the count when the budget is closed', async () => {

@@ -344,17 +344,14 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
   }, 60_000);
 
   it("moves what was asked for, in the budget's own currency (#115, #141)", async () => {
-    // Two halves of the same thing, and they were fixed a release apart.
+    // Two halves of the same thing: the money moved, and the figure the
+    // engine writes into the month's note.
     //
-    // #115: the note the engine writes is formatted with the currency's
-    // decimal count as its divisor, and `getCurrency` falls back to
-    // `{code: "", decimalPlaces: 2}`, so the figure in the note came out a
-    // hundred times too large until the currency was passed.
-    //
-    // #141: the amount itself was converted with two decimal places
-    // regardless, so asking to move 100 yen moved 10,000. Both now follow the
-    // budget, and the amount is what this checks first: the note is a trail,
-    // the figure is the money.
+    // From Actual 26.12 every currency is stored at two implied decimals
+    // (actualbudget/actual#9313), so moving ¥100 moves 10,000 and the note
+    // says 100. 0.12.0 converted with the yen's own count and moved 100,
+    // which 26.12 shows as ¥1 and writes into the note as `1`. The amount is
+    // what this checks first: the note is a trail, the figure is the money.
     let from = '';
     let to = '';
     await createFreshBudget(async () => {
@@ -371,7 +368,7 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
     // does not return — and a test that seeded it there passed while the tool
     // found nothing on a real budget.
     await internal.send('preferences/save', { id: 'defaultCurrencyCode', value: 'JPY' });
-    await api.setBudgetAmount('2026-09', from, 2000000);
+    await api.setBudgetAmount('2026-09', from, 200_000_000);
 
     await writeHandlerFor(registerTransferBetweenCategories)({
       from: 'Origen',
@@ -380,25 +377,23 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
       month: '2026-09',
     });
 
-    // The money, read back from the budget. Before #141 this was 10,000.
+    // The money, read back from the budget: ¥100 at two implied decimals.
     const month = (await api.getBudgetMonth('2026-09')) as unknown as {
       categoryGroups: { categories: { id: string; budgeted: number }[] }[];
     };
     const budgeted = new Map(
       month.categoryGroups.flatMap((g) => g.categories.map((c) => [c.id, c.budgeted] as const)),
     );
-    expect(budgeted.get(to), 'moved the wrong amount of yen').toBe(100);
+    expect(budgeted.get(to), 'moved the wrong amount of yen').toBe(10_000);
 
     const note = (await internal.send('notes-get', { id: 'budget-2026-09' })) as {
       note?: string;
     } | null;
     const line = String(note?.note ?? '').split('\n').pop() ?? '';
 
-    // And the note says the same number. The trailing `.00` is the budget's
-    // number format, which is a separate setting from the currency and not
-    // this server's to decide; what #115 was about is the figure, and a
-    // hundred yen is no longer written as ten thousand.
-    expect(line).toContain('100');
+    // And the note says the same number, with the yen's no decimals.
+    expect(line).toContain('Reassigned 100 from Origen');
+    expect(line).not.toContain('100.00');
     expect(line).not.toContain('10,000');
   }, 60_000);
 
@@ -413,7 +408,7 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
       to = await api.createCategory({ name: 'Destino', group_id: group } as never);
     }, 'currency-note-absent');
 
-    await api.setBudgetAmount('2026-09', from, 2000000);
+    await api.setBudgetAmount('2026-09', from, 200_000_000);
     const result = await handlerFor(registerTransferBetweenCategories)({
       from: 'Origen',
       to: 'Destino',

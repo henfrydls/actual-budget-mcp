@@ -313,10 +313,11 @@ describe.skipIf(skip)('rules about an amount (#183)', () => {
     expect(rows.find((r) => r.notes === 'set-the-amount')?.amount).toBe(-4550);
   });
 
-  it('stores a rule amount in the budget currency, not in hundredths', async () => {
-    // A rule's amount goes through the same conversion as every other amount,
-    // so in a budget with no decimal places 100 is a hundred whole units and
-    // the rule has to hold 100, not 10,000 (#141, #183).
+  it('stores a yen rule amount at the scale yen transactions are stored at', async () => {
+    // A rule's amount goes through the same conversion as every other amount.
+    // From Actual 26.12 that is two implied decimals in every currency
+    // (actualbudget/actual#9313), so ¥100 is 10,000, which is how the engine
+    // stores a ¥100 transaction. Holding 100 would match ¥1 (#141, #183).
     //
     // Through the registered tool, because re-reading the currency is wrapped
     // at registration: create_rule is a write, and a write converts at the top
@@ -342,7 +343,7 @@ describe.skipIf(skip)('rules about an amount (#183)', () => {
 
     expect(budgetDecimalPlaces(), 'the write did not re-read the currency').toBe(0);
     expect(await storedConditions()).toContainEqual(
-      expect.objectContaining({ field: 'amount', op: 'is', value: 100 }),
+      expect.objectContaining({ field: 'amount', op: 'is', value: 10_000 }),
     );
 
     await api.setPreference('defaultCurrencyCode', 'USD');

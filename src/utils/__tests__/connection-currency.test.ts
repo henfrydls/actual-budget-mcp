@@ -47,11 +47,11 @@ describe('a connection picks up the budget currency', () => {
     }
   });
 
-  it('converts in the budget currency once connected', async () => {
+  it('shows amounts in the budget currency once connected', async () => {
     send.mockResolvedValue({ defaultCurrencyCode: 'JPY' });
     const { ensureConnection } = await import('../../connection.js');
     const { budgetDecimalPlaces } = await import('../currency.js');
-    const { amountToCents } = await import('../money.js');
+    const { amountToCents, formatMoney } = await import('../money.js');
 
     // Before connecting, the count is the default, so this proves the
     // connection is what changed it rather than the import order.
@@ -60,8 +60,10 @@ describe('a connection picks up the budget currency', () => {
     await ensureConnection();
 
     expect(budgetDecimalPlaces()).toBe(0);
-    // The figure from the issue: spending 100 in a budget in yen.
-    expect(amountToCents(100)).toBe(100);
+    // Stored at two implied decimals whatever the currency (Actual 26.12),
+    // shown with the yen's none.
+    expect(amountToCents(100)).toBe(10_000);
+    expect(formatMoney(10_000)).toBe('100');
   });
 
   it('connects anyway when the preference cannot be read', async () => {

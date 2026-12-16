@@ -33,23 +33,22 @@ import { getTransactionsReport } from '../../read/get-transactions.js';
 const skip = process.env.SKIP_ACTUAL_INTEGRATION === '1';
 
 /**
- * Amounts in a currency with no decimal places (#141).
+ * Amounts in a currency with no decimal places, on Actual 26.12.
  *
- * Actual stores an amount as an integer in the currency's smallest unit and
- * converts with that currency's decimal count. This server let both SDK
- * helpers default to two, so in a budget in JPY, KRW or IRR every amount was
- * out by a factor of a hundred in both directions. Measured before the fix, on
- * a budget whose currency is JPY:
+ * From 26.12 every amount is stored with two implied decimals whatever the
+ * currency (actualbudget/actual#9313): ¥100 is `10000`, the same as $100.00,
+ * and the currency's decimal count only decides how many digits are shown.
+ * Until 0.12.0 this server converted with the currency's own count (#141),
+ * which matched how 26.11 treated budget cells and is a hundred times off
+ * against 26.12:
  *
- *   asked to spend 100   stored -10000   the app shows ¥-10,000
- *   a real ¥-100 row     stored -100     reported here as -1.00
+ *   asked to spend 100   stored -100     the 26.12 app shows ¥-1
  *
  * It is not a display problem: the wrong number is what gets written. So the
- * check is on what the engine holds afterwards, not on the reply text, and it
- * runs against the real engine because the default is what a mock would
- * reproduce.
+ * check is on what the engine holds afterwards, not only on the reply text,
+ * and it runs against the real engine.
  */
-describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () => {
+describe.skipIf(skip)('amounts in a currency with no decimal places (#141, Actual 26.12)', () => {
   beforeAll(async () => {
     await initTestEngine();
   }, 60_000);
@@ -83,11 +82,11 @@ describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () 
     return [];
   }
 
-  it('does not say a yen amount twice when both readings are the same', async () => {
+  it('says a yen rule amount and the figure it is stored as', async () => {
     // `create_rule` prints the stored integer beside the figure, because that
-    // reading is what #183 was about. In a currency with no decimal places
-    // the two are the same number, and `-980, stored as -980` says nothing
-    // twice.
+    // reading is what #183 was about. Since 26.12 a yen is stored at two
+    // implied decimals like any other currency, so the two differ here too,
+    // and the figure is shown without decimals.
     await budgetIn('JPY');
 
     const lines = await createRuleFromInput({
@@ -97,13 +96,8 @@ describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () 
       action_field: 'amount',
       action_value: '-980',
     });
-    const text = lines.join('\n');
+    expect(lines.join('\n')).toContain('-980, stored as -98000');
 
-    expect(text).toContain('THEN set amount = -980');
-    expect(text).not.toContain('stored as');
-
-    // And above a thousand, where `formatMoney` groups the digits: `1,500`
-    // and `1500` are the same figure written two ways.
     const big = await createRuleFromInput({
       condition_field: 'notes',
       condition_op: 'is',
@@ -111,11 +105,21 @@ describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () 
       action_field: 'amount',
       action_value: '1500',
     });
-    expect(big.join('\n')).toContain('THEN set amount = 1,500');
-    expect(big.join('\n')).not.toContain('stored as');
+    expect(big.join('\n')).toContain('1,500, stored as 150000');
+
+    // A fraction of a yen is kept as written, the way the 26.12 app keeps
+    // one typed into an amount, and shown because it is there.
+    const fraction = await createRuleFromInput({
+      condition_field: 'notes',
+      condition_op: 'is',
+      condition_value: 'odd',
+      action_field: 'amount',
+      action_value: '-980.5',
+    });
+    expect(fraction.join('\n')).toContain('-980.50, stored as -98050');
   });
 
-  it('writes a whole yen, not a hundredth of one', async () => {
+  it('writes a yen at the scale the engine stores every currency at', async () => {
     const accountId = await budgetIn('JPY');
     expect(budgetDecimalPlaces(), 'the budget currency was not picked up').toBe(0);
 
@@ -126,33 +130,33 @@ describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () 
       date: '2026-10-12',
     } as never);
 
-    // The number the fix is about. Before it, this was -10000.
-    expect(await storedAmounts(accountId)).toEqual([-100]);
+    // ¥-100, at two implied decimals. 0.12.0 wrote -100, which 26.12 shows as ¥-1.
+    expect(await storedAmounts(accountId)).toEqual([-10_000]);
   });
 
   it('reports a yen amount as the figure the app shows', async () => {
     const accountId = await budgetIn('JPY');
     // Written through the engine, as a bank import would arrive: 1,000 yen.
     await api.addTransactions(accountId, [
-      { date: '2026-10-12', amount: -1000, payee_name: 'Bookshop', cleared: true } as never,
+      { date: '2026-10-12', amount: -100_000, payee_name: 'Bookshop', cleared: true } as never,
     ]);
 
     const text = await getTransactionsReport({ account: 'Checking', start_date: '2026-10-01', end_date: '2026-10-31', limit: 5 } as never);
-    // Before the fix this read 10.00, a hundredth of what the app shows.
-    expect(text).toContain('1,000');
+    expect(text).toContain('-1,000');
     expect(text, 'a currency with no decimals should not be printed with any').not.toContain(
-      '10.00',
+      '1,000.00',
     );
+    // 0.12.0 read this row as a hundred times larger.
+    expect(text).not.toContain('100,000');
   });
 
   it('filters by an amount in the same units it stores', async () => {
-    // The bounds were converted with a hundred written into the filter, so in
-    // a budget in yen they were compared against rows a hundred times
-    // smaller: a row of 1,000 did not come back for a floor of 500, and the
-    // reply read as if the account held nothing.
+    // The bounds are converted at the scale the rows are stored at, or a row
+    // of 1,000 would not come back for a floor of 500 and the reply would
+    // read as if the account held nothing.
     const accountId = await budgetIn('JPY');
     await api.addTransactions(accountId, [
-      { date: '2026-10-12', amount: -1000, payee_name: 'Bookshop', cleared: true } as never,
+      { date: '2026-10-12', amount: -100_000, payee_name: 'Bookshop', cleared: true } as never,
     ]);
 
     const found = await getTransactionsReport({
@@ -191,9 +195,7 @@ describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () 
 
   it('picks up a currency changed while the server is running', async () => {
     // Through the registered tool, which is where the refresh is wrapped, and
-    // with nothing calling it by hand. A write converts its amount at the top
-    // of the handler and syncs at the end, so a refresh tied to syncing was
-    // always one write late: measured, this wrote 10,000 for an amount of 100.
+    // with nothing calling it by hand.
     const accountId = await budgetIn('USD');
 
     await api.setPreference('defaultCurrencyCode', 'JPY');
@@ -208,8 +210,10 @@ describe.skipIf(skip)('amounts in a currency with no decimal places (#141)', () 
     );
     await handler!({ account: 'Checking', amount: -100, payee: 'Ramen', date: '2026-10-12' });
 
+    // The currency is read again for how the reply shows amounts; what is
+    // stored does not depend on it any more.
     expect(budgetDecimalPlaces(), 'the write did not re-read the currency').toBe(0);
-    expect(await storedAmounts(accountId)).toEqual([-100]);
+    expect(await storedAmounts(accountId)).toEqual([-10_000]);
   });
 
   it('treats a budget with no currency set the way it always did', async () => {

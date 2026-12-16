@@ -40,9 +40,9 @@ export async function budgetCurrencyCode(): Promise<string | undefined> {
  * Two different situations arrive as "no currency": a budget that has none
  * set, which is the ordinary case, and a read that could not be made. They
  * need opposite handling. A budget with no currency is two decimal places; a
- * failed read is no information, and treating it as "no currency" would move
- * a budget in yen back to hundredths, writing 10,000 where 100 was asked for
- * and saying nothing.
+ * failed read is no information, and treating it as "no currency" would show
+ * a budget in yen with two decimals, and pass no currency to the engine
+ * handlers that format a figure.
  *
  * `read` is true when either store answered, whatever it answered. One store
  * throwing while the other says nothing is still an answer about the budget,
@@ -63,8 +63,8 @@ export async function budgetCurrencyOutcome(): Promise<{ read: boolean; code?: s
   // and on a closed one, `preferences/get` throws while `load-prefs` answers
   // `null` without throwing. So "either store answered" is not a reading:
   // `load-prefs` answers in both of those, and treating that as "no currency
-  // set" put a budget in yen back on hundredths at exactly the moment the
-  // store that knows was unreachable, writing 10,000 where 100 was asked for.
+  // set" put a budget in yen back on the default at exactly the moment the
+  // store that knows was unreachable.
   let synced = false;
   try {
     const prefs = (await getInternal().send('preferences/get' as never)) as
@@ -95,15 +95,13 @@ export async function budgetCurrencyOutcome(): Promise<{ read: boolean; code?: s
 /**
  * How many decimal places an amount has, by currency.
  *
- * Actual keeps every amount as an integer in the currency's smallest unit, and
- * converts with the currency's own decimal count. Three of the fifty one
- * currencies it ships have none: a yen is a whole yen, not a hundredth of one.
- *
- * `amountToInteger` and `integerToAmount` both default to two when nobody
- * passes a count, and this server was calling them with no argument, so in a
- * budget in one of those three every amount was wrong by a factor of a hundred
- * in both directions: asking to spend 100 wrote 10,000, and a real 1,000 was
- * reported as 10.00 (#141).
+ * Since Actual 26.12 the count only decides how many digits are shown. Every
+ * amount is stored with two implied decimals whatever the currency, so ¥1,500
+ * is `150000` like $1,500.00 (actualbudget/actual#9313). Before 26.12 the app
+ * was split: some paths stored a yen as `1` and others as `100`, and this
+ * server converted with the currency's own count (#141), which matched the
+ * first half. The conversion now lives in `money.ts` at a fixed two, and what
+ * is read here is used for display only.
  *
  * Only the currencies that differ from the default are listed. The engine's
  * table is not exported, so this is written out by hand and a test compares it
@@ -135,19 +133,17 @@ export function decimalPlacesFor(code: string | undefined): number {
 }
 
 /**
- * The decimal count of the budget that is open, for the conversions in
- * `money.ts`.
+ * The decimal count of the budget that is open, for how `money.ts` shows an
+ * amount. It does not change how an amount is converted (see above).
  *
- * Those conversions are synchronous and called from about thirty places, while
- * reading the preference is a round trip to the engine, so the value is read
- * once when a budget is opened and again after each sync that actually
- * happened, and held here in between. A sync is where a currency changed in
- * the app would arrive, so a long-lived server picks the change up within the
- * same minute it picks up a recategorised transaction.
+ * Reading the preference is a round trip to the engine and `formatMoney` is
+ * synchronous and called from about thirty places, so the value is read once
+ * when a budget is opened and again after each sync that actually happened,
+ * and held here in between. A sync is where a currency changed in the app
+ * would arrive.
  *
- * It starts at the default, which is what every amount was converted with
- * before this existed. A budget whose preference cannot be read, or that has
- * no currency set, therefore behaves exactly as it did.
+ * It starts at the default, so a budget whose preference cannot be read, or
+ * that has no currency set, shows two decimals.
  */
 let activeDecimalPlaces = DEFAULT_DECIMAL_PLACES;
 
@@ -159,11 +155,9 @@ export function budgetDecimalPlaces(): number {
  * Read the open budget's currency and keep its decimal count.
  *
  * A read that failed changes nothing. The count it already had came from a
- * read that worked, and nothing about the budget has been learned since, so
- * replacing it with the default would turn a transient failure into amounts
- * a hundred times too large in a budget in yen, written with no sign that
- * anything went wrong. A budget whose currency has genuinely been cleared
- * does come back to the default, because that read did answer.
+ * read that worked, and nothing about the budget has been learned since. A
+ * budget whose currency has genuinely been cleared does come back to the
+ * default, because that read did answer.
  */
 export async function refreshBudgetDecimalPlaces(): Promise<number> {
   const outcome = await budgetCurrencyOutcome();

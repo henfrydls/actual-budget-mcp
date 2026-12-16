@@ -112,8 +112,8 @@ export function registerAllTools(
   // Every read tool pulls the server's changes first (#126). Here rather than
   // in fifteen files: this is the one place they all go through.
   // Two wrappers, one per direction. Reads pull the server's changes first
-  // (#126); writes re-read the budget currency, which scales the amount they
-  // are about to convert (#141).
+  // (#126); writes re-read the budget currency, which decides how the amounts
+  // in their reply are shown (#141).
   // And `withInFlight` outside both, so leaving can wait for a call that is
   // half way through instead of closing the budget underneath it (#219).
   // `withToolset` outermost (#222). Inside the others it would behave the

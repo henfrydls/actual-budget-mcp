@@ -3,7 +3,7 @@ import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { resolvePayeeIn, resolveByWholeName } from '../../utils/resolvers.js';
-import { amountToCents, formatMoney } from '../../utils/money.js';
+import { amountToCents, formatMoney, STORED_DECIMAL_PLACES } from '../../utils/money.js';
 import { describeError } from '../../utils/errors.js';
 import {
   AMOUNT_OPS,
@@ -148,19 +148,15 @@ function amountForRule(field: string, value: string, role: 'condition' | 'action
     );
   }
 
-  // How many decimals fit is the conversion's own answer: `amountToCents(1)`
-  // is 100 where there are two of them and 1 where the currency has none, so
-  // this follows the budget without repeating the table.
-  const places = String(amountToCents(1)).length - 1;
+  // How many decimals fit is what the engine stores, which since Actual 26.12
+  // is two in every currency (see money.ts). A fraction of a yen is kept as
+  // written, the way the app keeps one typed into an amount.
+  const places = STORED_DECIMAL_PLACES;
   const written = (text.split('.')[1] ?? '').length;
   if (written > places) {
     throw new Error(
-      places === 0
-        ? `\`${field}\` takes a whole figure in this budget's currency, and "${value}" has ` +
-            `decimals.`
-        : `\`${field}\` takes at most ${places} decimal${places === 1 ? '' : 's'} in this ` +
-            `budget's currency, and "${value}" has ${written}. Rounding it here would save a ` +
-            `figure you did not write.`,
+      `\`${field}\` takes at most ${places} decimals, and "${value}" has ${written}. ` +
+        `Rounding it here would save a figure you did not write.`,
     );
   }
 
@@ -342,11 +338,10 @@ async function resolveRuleValue(
     // forty five and a half, not forty five cents, and a rule runs until
     // somebody deletes it.
     // The stored integer beside the figure, because that reading is what was
-    // wrong in #183. In a currency with no decimal places the two are the
-    // same number, and `-980, stored as -980` says nothing twice.
-    // Compared as numbers, not as text: `formatMoney` groups the thousands,
-    // so `1,500` and `1500` are the same figure written two ways and the
-    // line said it twice anyway.
+    // wrong in #183. Left out when the two are the same number, compared as
+    // numbers rather than text because `formatMoney` groups the thousands.
+    // Since Actual 26.12 every currency is stored at two implied decimals, so
+    // that only happens for zero.
     const money = formatMoney(cents);
     const sameFigure = Number(money.replace(/,/g, '')) === cents;
     return {

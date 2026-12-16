@@ -116,8 +116,8 @@ async function attempt(): Promise<SyncOutcome> {
   markGoodSync();
 
   // The budget currency, re-read here for the same reason the clock is kept
-  // here: this is the one place every sync passes through. It scales every
-  // amount read or written (#141), and a sync is where a currency changed in
+  // here: this is the one place every sync passes through. It decides how
+  // every amount is shown (#141), and a sync is where a currency changed in
   // the app arrives.
   //
   // Tying it to the read path instead was not enough. A write syncs before
