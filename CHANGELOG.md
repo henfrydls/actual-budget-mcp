@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.12.1
+
+Actual 26.12, a bank sync that keeps going past an account that fails, an
+update that no longer says "updated" for a transaction that is not there, and
+three dependency advisories.
+
+### Actual 26.12, and budgets in a currency without decimals (#295, #311)
+
+`@actual-app/api` moved from 26.11 to ^26.12.0.
+
+Actual 26.12 stores every amount with two implied decimals in every currency
+(actualbudget/actual#9313): ¥1,500 is stored as 150000, the same way
+$1,500.00 is, and the currency's decimal count only decides how many digits
+are shown. This release does the same. Until 0.12.0 this server converted
+with the currency's own count (#141), so against 26.12 a budget in IRR, JPY
+or KRW got every amount it wrote a hundred times too small: asked to move
+¥100, it moved what the app shows as ¥1.
+
+Replies show a yen without decimals, and with two when the stored amount has
+a fraction, as the app does. `create_rule` takes up to two decimals in every
+currency, because that is what is stored now.
+
+**Budgets in a currency without decimals (IRR, JPY, KRW).** Actual migrates
+nothing, and neither does this release: amounts that 0.12.0 or earlier wrote
+in these currencies (transactions, budget cells, rules, schedules) will show
+a hundred times smaller in Actual 26.12 and need to be entered again. Using
+0.12.1 with an Actual app or server still on 26.11 in one of these
+currencies shows amounts a hundred times off, so update Actual to 26.12 at
+the same time as this server. Currencies with two decimals are not affected.
+
+### A bank sync that keeps going (#300, #310)
+
+`run_bank_sync` with no account stopped at the first account that failed:
+the engine went on through the others, but then reported only the first
+error, as one generic sentence, and dropped what the rest had brought in.
+
+It now syncs every linked account the way the app does (SimpleFIN accounts
+in one batch, the others one at a time, so no account is asked more often)
+and answers with one line per account: what came in, or why it failed, with
+the provider's category and code when the provider gave them. Below that is
+the list of new transactions from 0.11.1 (#221). The reply is an error only
+when every account failed. A single account goes through the same path, so
+its failure also says what the provider answered.
+
+### An update to a transaction that is not there (#296, #309)
+
+`update_transaction` and `recategorize_transaction` answered "updated" for
+an id that matched no transaction, and nothing changed. They now say that
+no transaction has that id. A new payee named in such an update is no
+longer created on the way to the refusal. Split parents, the parts of a
+split, rows on closed accounts and rows dated after today still update as
+before.
+
+### Security (#308)
+
+- cross-spawn to 7.1.2: one critical advisory (GHSA-ghv9-86vm-4v8m) and two
+  high ones (GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f), command and argument
+  injection on Windows. It comes in through `@modelcontextprotocol/sdk`, so
+  0.12.0 carried it too.
+- hono to 4.13.27 and @hono/node-server to 2.1.13, for seven moderate and
+  low advisories.
+
+The Docker image and the `.mcpb` bundle are built from the lockfile and
+carry the fixed versions. An install through npm or npx does not read this
+project's lockfile: a fresh one already resolves to fixed versions, but one
+that npm has cached keeps the old ones until the cache is refreshed.
+
 ## 0.12.0
 
 One server for more than one budget, a way to run it over HTTP for more than
