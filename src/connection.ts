@@ -818,11 +818,11 @@ export async function ensureConnection(): Promise<void> {
       throw error;
     }
 
-    // With the budget open, and before any tool can convert a figure: every
-    // amount in and out is scaled by the currency's decimal count, and the
-    // default is wrong for a budget in one that has none (#141). It reads
-    // nothing over the network and cannot throw, so a budget whose preference
-    // is unreadable connects exactly as before, with the default.
+    // With the budget open, and before any tool shows a figure: the
+    // currency's decimal count decides how many digits an amount is shown
+    // with (since Actual 26.12 it no longer changes the stored scale; see
+    // money.ts). It reads nothing over the network and cannot throw, so a
+    // budget whose preference is unreadable connects with the default.
     await refreshBudgetDecimalPlaces();
 
     initialized = true;

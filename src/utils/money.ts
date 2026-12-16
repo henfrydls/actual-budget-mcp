@@ -2,43 +2,49 @@ import { utils } from '@actual-app/api';
 import { budgetDecimalPlaces } from './currency.js';
 
 /**
- * Amounts in and out, in the budget's own currency.
+ * How many decimals every stored amount has, whatever the currency.
  *
- * Actual stores an amount as an integer in the currency's smallest unit, and
- * the conversion depends on how many decimal places that currency has. These
- * three functions used to let both SDK helpers default to two, which is right
- * for most currencies and wrong by a factor of a hundred for the three that
- * have none (#141). `budgetDecimalPlaces()` is the count for the budget that
- * is open, and it is two until something says otherwise.
+ * From Actual 26.12 an amount is an integer with two implied decimals in every
+ * currency: ¥1,500 is stored as `150000`, the same way $1,500.00 is. The
+ * currency's own decimal count only decides how many digits are shown
+ * (actualbudget/actual#9313). Until 0.12.0 this server converted with the
+ * currency's count instead (#141), which matched how 26.11 treated budget
+ * cells and is a hundred times off against 26.12 in IRR, JPY and KRW.
  */
+export const STORED_DECIMAL_PLACES = 2;
+
+/** An amount as the engine stores it, back to the figure a person means. */
 export function centsToAmount(cents: number): number {
-  return utils.integerToAmount(cents, budgetDecimalPlaces());
+  return utils.integerToAmount(cents, STORED_DECIMAL_PLACES);
 }
 
+/** A figure a person means, as the engine stores it. */
 export function amountToCents(amount: number): number {
-  return utils.amountToInteger(amount, budgetDecimalPlaces());
+  return utils.amountToInteger(amount, STORED_DECIMAL_PLACES);
 }
 
+/**
+ * An amount for a reply, with the digits its currency shows.
+ *
+ * The decimals follow the currency: printing a yen as "1,000.00" claims a
+ * precision the amount does not have. A stored fraction is still shown, the
+ * way the app shows ¥1,500.50: hiding it would make two different amounts
+ * read the same.
+ */
 export function formatMoney(cents: number): string {
-  const places = budgetDecimalPlaces();
-  const amount = utils.integerToAmount(cents, places);
-  // The decimals shown follow the currency: printing a yen as "1,000.00"
-  // claims a precision the amount does not have, and reads as a different
-  // figure to anyone used to the currency.
+  const places = cents % 100 !== 0 ? STORED_DECIMAL_PLACES : budgetDecimalPlaces();
   return new Intl.NumberFormat('en-US', {
     minimumFractionDigits: places,
     maximumFractionDigits: places,
-  }).format(amount);
+  }).format(centsToAmount(cents));
 }
 
 /**
  * Whether an amount is a round hundred in the budget's own currency.
  *
  * A difference like 100.00 or 300.00 is common by chance, so an amount match
- * against one is weak evidence; one with centavos is worth chasing. The
- * threshold was a hundred written in cents, which in a currency with no
- * decimal places called every multiple of 10,000 yen round and nothing else
- * (#141).
+ * against one is weak evidence; one with centavos is worth chasing. With every
+ * currency stored at two decimals, a hundred is `10000` in all of them.
  */
 export function isRoundHundred(cents: number): boolean {
   return Math.abs(cents) % amountToCents(100) === 0;
