@@ -49,15 +49,30 @@ describe('updateTransactionFields (#25 split sub-transaction amount)', () => {
     expect(api.updateTransaction).toHaveBeenCalledWith('t-1', { notes: 'hi' });
   });
 
-  it('uses the provided amount as-is and does not query', async () => {
+  it('uses the provided amount as-is, reading the row only to know it exists', async () => {
+    vi.mocked(api.runQuery).mockResolvedValue({ data: [{ id: 'x', amount: -500, is_child: true }] } as any);
+
     await updateTransactionFields({ transaction_id: 'x', amount: -20 });
 
-    expect(api.runQuery).not.toHaveBeenCalled();
+    // Once, for #296. The split guard does not read it a second time.
+    expect(api.runQuery).toHaveBeenCalledTimes(1);
     expect(api.updateTransaction).toHaveBeenCalledWith('x', { amount: -2000 });
   });
 
-  it('throws when no fields are provided', async () => {
+  it('throws when no fields are provided, without reading the budget', async () => {
     await expect(updateTransactionFields({ transaction_id: 'x' })).rejects.toThrow(/no fields/i);
+    expect(api.runQuery).not.toHaveBeenCalled();
+  });
+
+  it('refuses an id that matches no transaction, and writes nothing (#296)', async () => {
+    vi.mocked(api.runQuery).mockResolvedValue({ data: [] } as any);
+    vi.mocked(api.createPayee).mockClear();
+
+    await expect(
+      updateTransactionFields({ transaction_id: 'nope', payee: 'Brand new payee' }),
+    ).rejects.toThrow(/No transaction with id nope exists in this budget, so nothing was updated/);
+    expect(api.createPayee).not.toHaveBeenCalled();
+    expect(api.updateTransaction).not.toHaveBeenCalled();
   });
 });
 
