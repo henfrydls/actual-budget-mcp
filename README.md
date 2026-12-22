@@ -6,7 +6,13 @@
 [![Glama score](https://glama.ai/mcp/servers/henfrydls/actual-budget-mcp/badges/score.svg)](https://glama.ai/mcp/servers/henfrydls/actual-budget-mcp)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/henfrydls/actual-budget-mcp)
 
-Talk to your budget. An MCP server that connects [Actual Budget](https://actualbudget.org/) to Claude. Ask where the money went, get real analysis back, and let it write without holding your breath.
+Talk to your budget. An MCP server that connects [Actual Budget](https://actualbudget.org/) to Claude and any other MCP client. Ask where the money went, get real analysis back, and let it write without holding your breath.
+
+- **Docker image on GHCR**: `ghcr.io/henfrydls/actual-budget-mcp`, for `linux/amd64` ([Docker](#option-7-docker), [Compose](#in-docker-with-a-volume), [Kubernetes](#in-kubernetes)). Also on npm and as a Claude Desktop extension.
+- **One budget or several** from the same server: list them in `ACTUAL_BUDGET_IDS` and a call can say which one it is for ([More than one budget](#more-than-one-budget)).
+- **stdio or HTTP**: over HTTP, reading and writing are two paths with a token each, and there is no write path until you set its token ([Running it over HTTP](#running-it-over-http)).
+- **Read-only mode**: `ACTUAL_READ_ONLY=1` leaves the write tools out, so the model never sees them ([Read-only mode](#read-only-mode)).
+- **44 tools**, or the 18 everyday ones with `ACTUAL_TOOLSET=chat` ([Tools](#tools-44)).
 
 Listed in the [official Actual Budget community projects](https://actualbudget.org/docs/community-repos/).
 
@@ -15,7 +21,7 @@ Listed in the [official Actual Budget community projects](https://actualbudget.o
 ## Features
 
 - **Real analysis, not just lookups** - Projections, category trends, budget vs actual, and month summaries
-- **Writes you can trust** - Every delete previews what it will remove and waits for you to confirm; `ACTUAL_READ_ONLY=1` hides the write tools from the model entirely ([Safety](#safety))
+- **Writes you can trust** - Every delete previews what it will remove and waits for you to confirm ([Safety](#safety))
 - **Multi-currency that survives reality** - Splits and residual reconciliation, not just a currency symbol
 - **Recovers from an out-of-sync budget** - `repair_sync` rebuilds the local sync state when `@actual-app/api` and your server disagree, the failure that otherwise leaves every tool erroring
 - **Ask about your budget in plain language** - "How much did I spend on food this month?" or "Am I over budget on anything?"
@@ -226,7 +232,8 @@ network.
 ### Option 7: Docker
 
 The image speaks stdio like every other option, so your client starts the
-container and owns its lifetime:
+container and owns its lifetime. To leave it running and reach it over HTTP
+instead, see [In Docker, with a volume](#in-docker-with-a-volume).
 
 ```json
 {

@@ -133,6 +133,20 @@ describe('the tool counts the documentation quotes', () => {
     expect(files.README, 'the README says where it comes from').toContain('`list_budgets`');
   });
 
+  it('links the first screen to sections that exist', () => {
+    const top = files.README.slice(0, files.README.indexOf('\n## '));
+    const anchors = [...files.README.matchAll(/^#{2,4} (.+)$/gm)].map((heading) =>
+      heading[1]
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, '')
+        .replace(/ /g, '-'),
+    );
+    const linked = [...top.matchAll(/\]\(#([^)]+)\)/g)].map((link) => link[1]);
+
+    expect(linked.length).toBeGreaterThan(0);
+    for (const anchor of linked) expect(anchors, `#${anchor}`).toContain(anchor);
+  });
+
   it('matches what the server registers', () => {
     const full = countTools({});
     const chat = countTools({ ACTUAL_TOOLSET: 'chat' });
@@ -147,6 +161,10 @@ describe('the tool counts the documentation quotes', () => {
     expect(files.README).toContain(`## Tools (${full})`);
     expect(files.README).toContain(`exposes only the ${readOnly} read, analysis and`);
     expect(files.README).toContain(`the ${chat} everyday tools instead of all ${full}`);
+
+    // And the first screen, which is all that many readers see (#326).
+    const top = files.README.slice(0, files.README.indexOf('\n## '));
+    expect(top).toContain(`**${full} tools**, or the ${chat} everyday ones`);
 
     for (const [where, text] of Object.entries(files)) {
       if (where === 'README') continue;
