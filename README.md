@@ -1077,7 +1077,7 @@ than one budget, so it is not counted here: see
 
 | Tool | Description | Example prompt |
 |------|-------------|----------------|
-| `list_accounts` | All accounts with balances, and the balance the bank last reported for a synced account, when the provider sends one (GoCardless does not) | "Show me all my accounts" |
+| `list_accounts` | All accounts with balances, and for a synced account the last balance its provider reported, which is not a live one, when it sends one (GoCardless does not) | "Show me all my accounts" |
 | `get_budget_month` | Budget for a specific month | "What does my March budget look like?" |
 | `get_transactions` | Transactions with filters | "Show me transactions from last week over 5000" |
 | `get_category_balance` | Category history across a window of months | "How did food look in the three months to June?" |

@@ -104,9 +104,9 @@ export async function getAccountsReport(): Promise<string> {
   if (bankReported.size > 0) {
     lines.push(
       '',
-      'The balance the bank reported came with a bank sync. It can differ from the balance here ' +
-        'because of pending transactions or rows added since, not only because one is missing ' +
-        'or repeated.',
+      '"Bank reported" is the last balance the bank sync provider sent, not a live one. It can ' +
+        'differ from the balance here because of pending transactions or rows added since, not ' +
+        'only because one is missing or repeated.',
     );
   }
 
@@ -117,7 +117,8 @@ export function registerListAccounts(server: McpServer): void {
   server.tool(
     'list_accounts',
     'List all open accounts with their current balances, grouped into on-budget and off-budget. ' +
-      'An account linked to a bank also shows the balance the bank last reported, when it sent one.',
+      'An account linked to a bank also shows the last balance its sync provider reported, when ' +
+      'it sent one. That figure is as old as the sync that brought it, not a live balance.',
     {},
     { title: 'List accounts', readOnlyHint: true },
     async () => {

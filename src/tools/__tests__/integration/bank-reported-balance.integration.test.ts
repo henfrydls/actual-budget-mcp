@@ -87,6 +87,7 @@ describe.skipIf(skip)('list_accounts shows the balance the bank reported (#299)'
 
     const at = lines.indexOf('  Linked: 1,234.56');
     expect(lines[at + 1]).toBe(`    bank reported -1,500.50, last synced ${formatDate(new Date())}`);
+    expect(lines.at(-1)).toMatch(/last balance the bank sync provider sent, not a live one/);
     expect(lines.filter((l) => l.startsWith('    bank reported'))).toHaveLength(1);
   });
 
