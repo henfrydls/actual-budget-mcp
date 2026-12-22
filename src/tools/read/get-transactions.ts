@@ -116,6 +116,8 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
     transfer_id?: string | null;
     /** The note on the split this row is part of. Searched, so data only. */
     splitOf?: string | null;
+    /** The payee as the bank or the import sent it, before any rule or rename. */
+    imported_payee?: string | null;
     /** Whether this row is part of a split, which the display marks. */
     isSplitPart?: boolean;
   }> = [];
@@ -136,6 +138,9 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
             id: sub.id,
             date: t.date,
             payee: sub.payee || t.payee,
+            // The bank sent one text for the whole purchase, and it is stored
+            // on the parent only.
+            imported_payee: sub.imported_payee || (t as any).imported_payee,
             // Cleared status is a property of the parent (bank-facing) transaction
             cleared: (t as any).cleared,
             notes: sub.notes || '',
@@ -338,9 +343,15 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
   // Cleared is appended after the existing columns to preserve backward compatibility.
   // "Split of" is appended after the existing columns, as Cleared was before
   // it, so nothing reading this table by position moves. It is empty on
-  // ordinary rows, so it costs nothing outside splits.
+  // ordinary rows, so it costs nothing outside splits. `imported_payee` goes
+  // last for the same reason (#302).
+  //
+  // Two headers are written the way another tool spells the field, because
+  // that is where the value goes next. A column called "ID" was sent back as
+  // `id`, which the tools that take a `transaction_id` refuse (#307), and
+  // `imported_payee` is the field a rule condition names.
   const headers = [
-    'ID',
+    'transaction_id',
     'Date',
     'Payee',
     'Category',
@@ -349,6 +360,7 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
     'Notes',
     'Cleared',
     'Split of',
+    'imported_payee',
   ];
   const rows = limited.map((t) => [
     t.id,
@@ -361,6 +373,7 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
     t.cleared ? '✓' : '✗',
     // Resolved here so the marker is never searchable.
     t.splitOf || (t.isSplitPart ? '(part of a split)' : ''),
+    t.imported_payee || '',
   ]);
 
   lines.push(
@@ -370,6 +383,7 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
       'left',
       'left',
       'right',
+      'left',
       'left',
       'left',
       'left',
@@ -388,7 +402,9 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
 export function registerGetTransactions(server: McpServer): void {
   server.tool(
     'get_transactions',
-    'List transactions with optional filters. Returns date, payee, category, amount, notes, account, cleared status, and — for a part of a split — the note on the split it belongs to.',
+    'List transactions with optional filters. Returns transaction_id, date, payee, category, amount, ' +
+      'account, notes, cleared status, the note on the split a part belongs to, and imported_payee: ' +
+      'the payee text the bank or the import sent, which is what a rule on imported_payee matches.',
     {
       account: z
         .string()
