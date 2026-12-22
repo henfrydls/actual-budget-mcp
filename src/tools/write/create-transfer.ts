@@ -7,7 +7,19 @@ import { resolveDate } from '../../utils/dates.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
 import { mayHaveBeenApplied, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
-import { newWriteMarker, findByMarker, corroborateAbsence } from '../../utils/write-marker.js';
+import {
+  newWriteMarker,
+  findByMarker,
+  findSavedRow,
+  findSavedParts,
+  corroborateAbsence,
+  type SavedRow,
+} from '../../utils/write-marker.js';
+import {
+  clearMatchingRows,
+  describeCleared,
+  readTransferCleared,
+} from '../../utils/transfer-cleared.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import {
   findPossibleDuplicates,
@@ -32,6 +44,10 @@ export function registerCreateTransfer(server: McpServer): void {
         .optional()
         .describe('Date (YYYY-MM-DD or natural language). Defaults to today.'),
       notes: z.string().optional().describe('Transfer notes'),
+      cleared: z
+        .boolean()
+        .optional()
+        .describe('Whether both sides of the transfer are marked cleared. Defaults to true.'),
       allow_duplicate: z
         .boolean()
         .optional()
@@ -43,7 +59,7 @@ export function registerCreateTransfer(server: McpServer): void {
         ),
     },
     { title: 'Transfer between accounts', readOnlyHint: false },
-    async ({ from_account, to_account, amount, date, notes, allow_duplicate }) =>
+    async ({ from_account, to_account, amount, date, notes, cleared, allow_duplicate }) =>
       // Serialised with every other transaction write, so two calls
       // sent without awaiting the first cannot read each other half
       // done (#111).
@@ -134,6 +150,9 @@ export function registerCreateTransfer(server: McpServer): void {
           date: txnDate,
           amount: -amountCents, // negative from source
           payee: transferPayee.id,
+          // Said rather than left out. Without it the engine marks this row
+          // cleared and the matching one not, which is what #304 reported.
+          cleared: cleared ?? true,
         };
 
         if (notes) {
@@ -151,10 +170,18 @@ export function registerCreateTransfer(server: McpServer): void {
         const fromAcct = accounts.find((a) => a.id === fromId);
         const toAcct = accounts.find((a) => a.id === toId);
 
+        // The rows that moved money: the one written, or its parts when a rule
+        // split it.
+        let moved: SavedRow[] = [];
+
         try {
           await api.addTransactions(fromId, [transaction as any], {
             runTransfers: true,
           });
+          const saved = await findSavedRow(marker);
+          if (saved?.isParent) moved = (await findSavedParts([saved.id])) ?? [];
+          else if (saved) moved = [saved];
+          if (cleared ?? true) await clearMatchingRows(moved);
           await syncNow();
         } catch (error) {
           if (!mayHaveBeenApplied(error)) throw error;
@@ -170,6 +197,14 @@ export function registerCreateTransfer(server: McpServer): void {
           throw new WriteReportedError(message, verdict);
         }
 
+        const states = await readTransferCleared(moved);
+        const clearedText = describeCleared({
+          written: moved,
+          states,
+          accounts,
+          here: fromAcct?.name || fromId,
+        });
+
         return {
           content: [
             {
@@ -180,6 +215,7 @@ export function registerCreateTransfer(server: McpServer): void {
                 `  To:     ${toAcct?.name || toId}`,
                 `  Amount: ${formatMoney(amountCents)}`,
                 `  Date:   ${txnDate}`,
+                `  Cleared: ${clearedText}`,
                 notes ? `  Notes:  ${notes}` : '',
               ]
                 .filter(Boolean)
