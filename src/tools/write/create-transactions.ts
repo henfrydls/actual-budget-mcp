@@ -40,7 +40,13 @@ import {
   clearsCategory,
   effectParagraphs,
   legTable,
+  type TransferLeg,
 } from '../../utils/transfer-legs.js';
+import {
+  clearMatchingRows,
+  readTransferCleared,
+  type TransferCleared,
+} from '../../utils/transfer-cleared.js';
 import { pairCounterparts } from '../../utils/counterpart-pairing.js';
 
 /**
@@ -767,7 +773,19 @@ async function writeBatch(
     }
   }
 
+  // The rows that moved money, for each transfer in the batch: the row itself,
+  // or its parts when a rule split it. The engine writes the other side
+  // uncleared whatever the row said (#304).
+  const movedRows = (row: ResolvedRow): SavedRow[] => {
+    const found = row.transfer?.payeeId ? saved?.get(row.marker) : undefined;
+    if (!found) return [];
+    return found.isParent ? (partsByParent.get(found.id) ?? []) : [found];
+  };
+  await clearMatchingRows(written.filter((row) => row.cleared).flatMap(movedRows));
+
   await syncNow();
+
+  const clearedStates = await readTransferCleared(written.flatMap(movedRows));
 
   const lines: string[] = [];
   const counts: string[] = [];
@@ -806,7 +824,7 @@ async function writeBatch(
     ...counts,
   );
   lines.push(...describeAllowed(allowed, written));
-  lines.push(...describeTransfers(written, saved, partsByParent, accounts));
+  lines.push(...describeTransfers(written, saved, partsByParent, accounts, clearedStates));
   lines.push(...describeRuleChanges(written, saved, partsByParent));
   if (!saved && written.length > 0) {
     // Said in the reply, not only on stderr, which the caller never sees. The
@@ -840,6 +858,7 @@ function describeTransfers(
   saved: Map<string, SavedRow> | null,
   partsByParent: Map<string, SavedRow[]>,
   accounts: Array<{ id: string; name: string; offbudget?: boolean }>,
+  clearedStates: Map<string, TransferCleared>,
 ): string[] {
   const asked = written.filter((row) => row.transfer?.payeeId);
   if (asked.length === 0) return [];
@@ -906,6 +925,7 @@ function describeTransfers(
       '',
       ...legTable(movements),
       ...effectParagraphs(movements.map((m) => m.leg)),
+      ...describeClearedSides(movements, clearedStates),
     );
 
     // Only when there is a category to talk about, and the two cases are not
@@ -985,6 +1005,33 @@ function describeTransfers(
   }
 
   return lines;
+}
+
+/**
+ * How both sides of each transfer are marked, once for the whole batch when
+ * they agree, which is nearly always, and by row when they do not.
+ */
+function describeClearedSides(
+  movements: Array<{ label: string; from: string; leg: TransferLeg }>,
+  states: Map<string, TransferCleared>,
+): string[] {
+  const groups = new Map<string, string[]>();
+  for (const { label, from, leg } of movements) {
+    const state = leg.row && states.get(leg.row.id);
+    const text =
+      state === 'both'
+        ? 'Marked cleared on both sides'
+        : state === 'neither'
+          ? 'Not marked cleared on either side'
+          : state === 'here'
+            ? `Marked cleared only in ${from}, not in ${leg.accountName}`
+            : state === 'there'
+              ? `Marked cleared only in ${leg.accountName}, not in ${from}`
+              : 'Could not read back whether both sides are marked cleared';
+    groups.set(text, [...(groups.get(text) ?? []), label]);
+  }
+  if (groups.size === 1) return ['', `${[...groups.keys()][0]}.`];
+  return ['', ...[...groups].map(([text, labels]) => `${text}: ${labels.join(', ')}.`)];
 }
 
 /**

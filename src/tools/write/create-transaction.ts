@@ -41,6 +41,11 @@ import {
   legTable,
   type TransferLeg,
 } from '../../utils/transfer-legs.js';
+import {
+  clearMatchingRows,
+  describeCleared,
+  readTransferCleared,
+} from '../../utils/transfer-cleared.js';
 
 export interface CreateTransactionInput {
   /** Go ahead even though a transaction with the same account, date and amount exists. */
@@ -193,6 +198,7 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   let categoryCleared = false;
   // Every movement this transaction made. More than one when a rule split it.
   let legs: TransferLeg[] = [];
+  const movedRows = () => legs.flatMap((leg) => (leg.row ? [leg.row] : []));
   // What a rule did to the row, for the reply. Both are about a transaction
   // that is not what the caller described, which is the part worth saying.
   let categoryFromRule: string | undefined;
@@ -286,6 +292,10 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
         );
       }
     }
+
+    // The engine writes the other side of a transfer uncleared whatever was
+    // asked for here (#304).
+    if (input.cleared) await clearMatchingRows(movedRows());
 
     await syncNow();
 
@@ -460,7 +470,18 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   // Only when a rule moved it. Nothing has ever printed whether a new
   // transaction is cleared, and a line that appears on every reply to say
   // "no" would be noise; a rule deciding it is the part worth a line.
-  if (changes.cleared) {
+  //
+  // A transfer has two rows, so there it also says when the flag was asked
+  // for, and what each side holds rather than only this one.
+  if (movedRows().length > 0 && (input.cleared || changes.cleared)) {
+    const text = describeCleared({
+      written: movedRows(),
+      states: await readTransferCleared(movedRows()),
+      accounts,
+      here: acctName,
+    });
+    lines.push(`  Cleared:  ${text}${byRule(changes.cleared)}`);
+  } else if (changes.cleared) {
     lines.push(`  Cleared:  ${changes.cleared.actual}${byRule(changes.cleared)}`);
   }
   if (transferPayeeId && !isTransfer) {
