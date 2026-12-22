@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.12.2
+
+Fixes from daily use: both sides of a transfer are marked cleared, a category
+can be removed, and a delete preview is no longer an error. Two additions to
+what the read tools show, the text the bank sent and the balance it reported.
+
+### Transfers are cleared on both sides (#304, #316)
+
+Actual writes the matching row of a transfer uncleared, whatever the first
+row says, so a card payment left the card side to be cleared by hand.
+
+`create_transfer` takes `cleared`, which applies to both sides and defaults
+to true. The source side was already marked cleared, so what changes by
+default is the receiving side. A transfer row in `create_transactions`, and a
+`create_transaction` whose payee is one of your accounts, mark the matching
+row the same as their own; those are still uncleared unless you say
+otherwise. `create_transfer` and `create_transactions` say how each side
+ended up, and `create_transaction` does when `cleared` was asked for or a
+rule set it.
+
+If one of your rules gives the receiving row a note of its own, that side
+stays uncleared and the reply says so. Marking it would make Actual copy its
+note over the one you wrote.
+
+### A category can be removed (#305, #317)
+
+`update_transaction` accepts `category: null` and leaves the transaction
+uncategorized. It refuses on a split transaction, whose categories are on its
+parts, and on a transfer between two accounts on the same side of the budget,
+which has none.
+
+### A delete preview is an ordinary result (#306, #315)
+
+The six delete tools marked their own preview with `isError`, so a client
+read the first step of a deletion as a failed call. Now `isError` is for a
+delete that could not be done: nothing has that id or name, `confirm_name`
+does not match, or Actual refuses to delete the rule. What it takes to delete
+something has not changed.
+
+### What `get_transactions` shows (#302, #307, #318)
+
+- The first column is called `transaction_id` instead of "ID". That is the
+  argument `update_transaction`, `recategorize_transaction` and
+  `delete_transaction` take, and clients were sending `id`. Anything that
+  looks for the old header by name needs the new one.
+- A new last column, `imported_payee`, has the payee text the bank or the
+  import sent, which is what a rule condition on `imported_payee` matches.
+
+### The balance the bank reported (#299, #320)
+
+`list_accounts` shows, under an account linked to a bank, the last balance
+its sync provider reported and the date it last synced. It is not a live
+balance. There is none until the second sync after linking, and GoCardless
+does not send one, so those accounts show no line.
+
+### Development
+
+- vite to 8.4.5, for a critical advisory (GHSA-p4f5-76q4-ffq7) in the test
+  tooling (#314). It is not part of the published package.
+- A pool test that failed on busy machines waits for its worker to start
+  (#319).
+
 ## 0.12.1
 
 Actual 26.12, a bank sync that keeps going past an account that fails, an
