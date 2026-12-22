@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +26,17 @@ function pool(options: Record<string, unknown> = {}, flags: string[] = []): Work
 
 function said(reply: { content: Array<{ text: string }> }): string {
   return reply.content.map((part) => part.text).join(' ');
+}
+
+/** Wait until the worker for a budget has started and answers a read. */
+async function opened(workers: WorkerPool, budgetId: string): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const reply = await workers.call(budgetId, { name: 'get_budget_month', readOnly: true });
+      expect(said(reply)).toContain(`month of ${budgetId}`);
+    },
+    { timeout: 20_000, interval: 50 },
+  );
 }
 
 /**
@@ -469,6 +480,10 @@ describe('the worker pool', () => {
       { writeTimeoutMs: 300, reclaimMs: 4_000, maxWorkers: 1, readyMs: 600 },
       ['--slow-write-ms=1200', `--count-file=${counted}`, `--pid-file=${pidFile}`],
     );
+    // `readyMs` is short because it is also how long the second write waits
+    // for room. Starting a process takes longer than that on a busy machine,
+    // and then the first write was answered "still opening" and never sent.
+    await opened(workers, 'sync-one');
 
     const first = await workers.call('sync-one', { name: 'create_transaction', readOnly: false });
     expect(said(first)).toContain('may have been applied');
