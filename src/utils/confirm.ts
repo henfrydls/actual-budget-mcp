@@ -28,6 +28,37 @@ export interface ConfirmationOutcome {
   lines: string[];
 }
 
+/** What a delete tool did with the call it was given. */
+export interface DeletionOutcome {
+  deleted: boolean;
+  /**
+   * True when nothing was deleted because the caller has not confirmed yet,
+   * which is the first step working. Left out when the delete could not be
+   * done at all.
+   */
+  preview?: boolean;
+  lines: string[];
+}
+
+/**
+ * The reply of a delete tool, and the one place that decides its `isError`.
+ *
+ * A preview used to carry it, so that it could not be mistaken for a finished
+ * deletion. Clients read the flag as "the call failed" and retried or gave up
+ * on the step they were meant to take next (#306). The first line of a preview
+ * says that nothing was deleted, and that is what tells the two apart. The
+ * flag is left for a delete that could not be done.
+ */
+export function deletionReply({ deleted, preview, lines }: DeletionOutcome): {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: true;
+} {
+  return {
+    content: [{ type: 'text', text: lines.join('\n') }],
+    ...(deleted || preview ? {} : { isError: true }),
+  };
+}
+
 /**
  * The preview-then-confirm guard shared by every destructive tool.
  *

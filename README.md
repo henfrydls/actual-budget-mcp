@@ -644,6 +644,10 @@ exact name. That is where deleting the wrong thing actually happens: asking for
 "Adicionales" can resolve to "Ingresos Adicionales". Tools that take an exact id
 (`delete_transaction`, `delete_rule`) need only `confirm: true`.
 
+A preview is an ordinary result, and its first line says that nothing was
+deleted. `isError` is set when a delete could not be done: the target does not
+exist, or `confirm_name` does not match.
+
 ### A transaction that already exists is not created twice
 
 `create_transaction` looks before it writes. If the account, the date and the
@@ -673,11 +677,10 @@ this one did. That is the case it is for: two agents against one budget, neither
 able to see the other. `reconcile_currency_residual` takes the same flag, for
 the same reason, and syncs before reading the balance it computes from.
 
-**It is not returned as an error.** The delete tools set `isError` on their
-preview so that a repeated call cannot destroy anything by accident. This one
-does the opposite, deliberately: a repeated call creates nothing at all, and an
+**It is not returned as an error.** Nothing failed: the tool is asking, and an
 agent that reads `isError` treats being asked as being refused and retries,
-which is what duplicates. Deletes flag; this one does not.
+which is what duplicates. The previews of the delete tools follow the same
+rule.
 
 **What it costs.** One extra round trip per `create_transaction`, whether or not
 a duplicate is found. Against a server on the same machine that is not
@@ -1246,8 +1249,7 @@ than one budget, so it is not counted here: see
 > would be lost (name, balance, transaction count) and suggests closing the
 > account instead, since closing retires it while keeping its history. To actually
 > delete, call again with `confirm: true` **and** `confirm_name` set to the
-> account's exact name. While it declines, the tool reports `isError: true`, so a
-> confirmation prompt is never mistaken for a completed deletion.
+> account's exact name.
 
 <details>
 <summary>Parameters</summary>

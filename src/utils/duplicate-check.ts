@@ -293,9 +293,8 @@ export function describeCounterpartClash(
  *
  * A warning that only warns leaves the duplicate created, which is the harm.
  * This returns a preview instead, so the caller decides before anything is
- * written — the same shape the destructive tools use, though without their
- * `isError`, deliberately: calling those again repeats the destruction, while
- * calling this again creates nothing at all.
+ * written. The destructive tools answer the same way, and like theirs this is
+ * not an `isError`: nothing failed.
  *
  * Two identical coffees on one card on one day are a real thing, so the way
  * through is one flag and one more call, not an argument.

@@ -4,7 +4,7 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { resolveCategoryId, resolveCategoryGroupId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
-import { requireConfirmation } from '../../utils/confirm.js';
+import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
@@ -25,7 +25,7 @@ export interface DeleteCategoryGroupInput {
  */
 export async function deleteCategoryGroupGuarded(
   input: DeleteCategoryGroupInput,
-): Promise<{ deleted: boolean; lines: string[] }> {
+): Promise<DeletionOutcome> {
   await ensureConnection();
   const groupId = await resolveCategoryGroupId(input.group);
 
@@ -74,7 +74,7 @@ export async function deleteCategoryGroupGuarded(
   });
 
   if (!confirmation.confirmed) {
-    return { deleted: false, lines: confirmation.lines };
+    return { deleted: false, preview: true, lines: confirmation.lines };
   }
 
   await api.deleteCategoryGroup(groupId, transferId);
@@ -124,11 +124,7 @@ export function registerDeleteCategoryGroup(server: McpServer): void {
       // directory did.
       queueTransactionWrite(async () => {
       try {
-        const { deleted, lines } = await deleteCategoryGroupGuarded(input);
-        return {
-          content: [{ type: 'text' as const, text: lines.join('\n') }],
-          ...(deleted ? {} : { isError: true }),
-        };
+        return deletionReply(await deleteCategoryGroupGuarded(input));
       } catch (error) {
         return {
           content: [{ type: 'text' as const, text: `Error: ${describeError(error)}` }],

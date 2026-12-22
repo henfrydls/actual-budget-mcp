@@ -4,7 +4,7 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { formatMoney } from '../../utils/money.js';
 import { describeError } from '../../utils/errors.js';
-import { requireConfirmation } from '../../utils/confirm.js';
+import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { transactionsQuery } from '../../utils/transaction-query.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
@@ -24,7 +24,7 @@ export interface DeleteTransactionInput {
  */
 export async function deleteTransactionGuarded(
   input: DeleteTransactionInput,
-): Promise<{ deleted: boolean; lines: string[] }> {
+): Promise<DeletionOutcome> {
   await ensureConnection();
 
   // One lookup, by the id the caller gave, and nothing else.
@@ -157,7 +157,7 @@ export async function deleteTransactionGuarded(
   });
 
   if (!confirmation.confirmed) {
-    return { deleted: false, lines: confirmation.lines };
+    return { deleted: false, preview: true, lines: confirmation.lines };
   }
 
   await api.deleteTransaction(input.transaction_id);
@@ -188,11 +188,7 @@ export function registerDeleteTransaction(server: McpServer): void {
       // done (#111).
       queueTransactionWrite(async () => {
       try {
-        const { deleted, lines } = await deleteTransactionGuarded(input);
-        return {
-          content: [{ type: 'text' as const, text: lines.join('\n') }],
-          ...(deleted ? {} : { isError: true }),
-        };
+        return deletionReply(await deleteTransactionGuarded(input));
       } catch (error) {
         return {
           content: [{ type: 'text' as const, text: `Error: ${describeError(error)}` }],
