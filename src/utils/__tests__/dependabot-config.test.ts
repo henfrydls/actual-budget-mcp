@@ -111,7 +111,7 @@ describe('the dependency watch', () => {
     // It moved the audit gate under this repository between one day and the
     // next, with four advisories including a critical one.
     const named = (npm?.allow ?? []).map((a) => a['dependency-name']);
-    expect(named).toContain('@modelcontextprotocol/sdk');
+    expect(named).toContain('@modelcontextprotocol/server');
   });
 
   it('every watched dependency is one this package actually declares', () => {

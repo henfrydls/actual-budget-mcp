@@ -1,10 +1,10 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { sectionHeader } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
 
-export function registerGetPayees(server: McpServer): void {
+export function registerGetPayees(server: Registrar): void {
   server.tool(
     'get_payees',
     'List all payees in the budget. Useful for seeing available payees and their IDs.',

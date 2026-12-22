@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -8,7 +8,7 @@ import { resolveDate } from '../../utils/dates.js';
 import { sectionHeader, formatTable } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
 
-export function registerBalanceHistory(server: McpServer): void {
+export function registerBalanceHistory(server: Registrar): void {
   server.tool(
     'balance_history',
     'Track an account\'s balance changes over time by showing the running balance at key transaction dates.',

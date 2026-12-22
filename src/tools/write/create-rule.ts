@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -513,7 +513,7 @@ export async function createRuleFromInput(input: CreateRuleInput): Promise<strin
   ];
 }
 
-export function registerCreateRule(server: McpServer): void {
+export function registerCreateRule(server: Registrar): void {
   server.tool(
     'create_rule',
     'Create a transaction rule. When a transaction matches the condition, the action is applied automatically.',

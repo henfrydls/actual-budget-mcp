@@ -6,9 +6,8 @@
 // for `tools/list`, and the bytes counted off the wire.
 //
 //   npm run build && node scripts/measure-toolset.mjs
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/client';
+import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
 import { registerAllTools } from '../dist/tools/index.js';
 
 async function measure(env) {

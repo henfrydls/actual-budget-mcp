@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import * as api from '@actual-app/api';
 import { ensureConnection, serverVersionCheck } from '../../connection.js';
 import { sectionHeader } from '../../utils/formatters.js';
@@ -28,7 +28,7 @@ interface BudgetRow {
   cloudFileId?: string | null;
 }
 
-export function registerListBudgets(server: McpServer): void {
+export function registerListBudgets(server: Registrar): void {
   server.tool(
     'list_budgets',
     'List the budgets this server is configured to serve, with the sync id each one is ' +

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -399,7 +399,7 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
   return lines.join('\n');
 }
 
-export function registerGetTransactions(server: McpServer): void {
+export function registerGetTransactions(server: Registrar): void {
   server.tool(
     'get_transactions',
     'List transactions with optional filters. Returns transaction_id, date, payee, category, amount, ' +

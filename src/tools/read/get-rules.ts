@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -215,7 +215,7 @@ export async function getRules(input: GetRulesInput = {}): Promise<string> {
   return lines.join('\n');
 }
 
-export function registerGetRules(server: McpServer): void {
+export function registerGetRules(server: Registrar): void {
   server.tool(
     'get_rules',
     'List transaction rules with their conditions and actions. Returns the first 100 rules; ' +

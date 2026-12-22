@@ -8,10 +8,9 @@ vi.mock('../../../connection.js', () => ({
   ensureConnection: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-
+import { Client } from '@modelcontextprotocol/client';
+import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
+import { sdkRegistrar } from '../../../utils/registrar.js';
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { registerGetTransactions } from '../../read/get-transactions.js';
 
@@ -41,7 +40,7 @@ describe.skipIf(skip)('get_transactions through the MCP protocol (#81)', () => {
   beforeAll(async () => {
     await initTestEngine();
     const server = new McpServer({ name: 'test', version: '0.0.0' });
-    registerGetTransactions(server);
+    registerGetTransactions(sdkRegistrar(server));
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-client', version: '0.0.0' });
     await server.connect(serverTransport);

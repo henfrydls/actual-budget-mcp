@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -92,7 +92,7 @@ function describeCandidate(c: Candidate): string {
   return `  ${bits.join('  ')}\n      ${KIND_TEXT[c.kind](c)}\n      id: ${c.id}`;
 }
 
-export function registerReconcileAccount(server: McpServer): void {
+export function registerReconcileAccount(server: Registrar): void {
   server.tool(
     'reconcile_account',
     'Compare an account against the balance a bank reports, and list what might explain the difference. ' +

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -9,7 +9,7 @@ import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
 import { isIncome, totalsWithMisfiledIncome } from '../../utils/income.js';
 
-export function registerGetBudgetSummary(server: McpServer): void {
+export function registerGetBudgetSummary(server: Registrar): void {
   server.tool(
     'get_budget_summary',
     'Executive summary of the budget showing totals by category group, total income, total expenses, savings rate, and to-be-budgeted for a given month.',

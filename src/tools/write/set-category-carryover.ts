@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection, getInternal } from '../../connection.js';
@@ -126,7 +126,7 @@ interface ToolReply {
   [key: string]: unknown;
 }
 
-export function registerSetCategoryCarryover(server: McpServer): void {
+export function registerSetCategoryCarryover(server: Registrar): void {
   server.tool(
     'set_category_carryover',
     "Turn a category's carryover on or off from a month onwards, so overspending " +

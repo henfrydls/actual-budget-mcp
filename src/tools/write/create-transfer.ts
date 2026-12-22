@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -29,7 +29,7 @@ import {
 } from '../../utils/duplicate-check.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
-export function registerCreateTransfer(server: McpServer): void {
+export function registerCreateTransfer(server: Registrar): void {
   server.tool(
     'create_transfer',
     'Create a transfer between two accounts.',

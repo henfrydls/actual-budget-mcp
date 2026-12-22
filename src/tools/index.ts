@@ -1,7 +1,7 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
+import { sdkRegistrar, type Registrar } from '../utils/registrar.js';
 import { isReadOnly } from '../utils/mode.js';
 import { withInFlight } from '../utils/in-flight.js';
-import { withSchemaHint } from '../utils/schema-hint.js';
 import { withBudgetId } from '../utils/budget-id.js';
 import { servesManyBudgets } from '../utils/budgets.js';
 
@@ -103,7 +103,7 @@ function withRecord<T extends { tool: (...args: never[]) => unknown }>(server: T
  * where the whole point of the path is that nothing changes.
  */
 export function registerAllTools(
-  rawServer: McpServer,
+  rawServer: McpServer | Registrar,
   options: { readOnly?: boolean; includeRepairSync?: boolean } = {},
 ): void {
   const readOnly = options.readOnly ?? isReadOnly();
@@ -124,7 +124,7 @@ export function registerAllTools(
   // (#229): a tool the set does not offer never needs the parameter, and a
   // call for a budget this server does not serve is refused before anything
   // syncs, counts or opens.
-  // `withSchemaHint` innermost, against the real server: it is the only one
+  // `sdkRegistrar` innermost, against the real server: it is the only one
   // that touches the schema rather than the handler, and it has to be the
   // last hand on the call before the SDK takes it (#280). So it sees the
   // shape `withBudgetId` has already widened, and says what it says about
@@ -139,10 +139,10 @@ export function registerAllTools(
   // ACTUAL_BUDGET_ID in the data directory, next to the worker's. The front
   // end holds no budget here: it checks the arguments, counts the call and
   // hands it to the worker that does.
-  const engineSide = (server: McpServer): McpServer =>
+  const engineSide = (server: Registrar): Registrar =>
     servesManyBudgets() ? server : withWriteNotice(withReadSync(withCurrentCurrency(server)));
   const server = withToolset(
-    withBudgetId(withRecord(withInFlight(engineSide(withSchemaHint(rawServer))))),
+    withBudgetId(withRecord(withInFlight(engineSide(sdkRegistrar(rawServer))))),
   );
   // Read
   registerListAccounts(server);

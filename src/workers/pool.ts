@@ -1,12 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { Client, SdkErrorCode } from '@modelcontextprotocol/client';
 import { readEnv } from '../utils/env.js';
 import { withoutCredentials } from '../utils/redact.js';
 import { effectiveDataDir } from '../utils/data-dir-lock.js';
 import { unsafeBudgetId } from '../utils/budgets.js';
-import { LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { WORKER_LOGGER, tidyCheck, tidyName, type BudgetReport } from './report.js';
 import { WORKER_FLAG } from './worker-env.js';
 import { encryptionPasswordFor, workerEnvironment } from './worker-env.js';
@@ -411,7 +410,7 @@ export class WorkerPool {
 
     // Before connecting, because a worker says it as soon as its budget is
     // open and that can be before the probe comes back.
-    client.setNotificationHandler(LoggingMessageNotificationSchema, (notification) => {
+    client.setNotificationHandler('notifications/message', (notification) => {
       this.heard(worker, notification.params);
     });
 
@@ -522,7 +521,6 @@ export class WorkerPool {
     try {
       const reply = (await worker.client.callTool(
         { name: call.name, arguments: call.arguments ?? {} },
-        undefined,
         options,
       )) as ToolReply;
       if (!call.readOnly) worker.unfinishedWrites -= 1;
@@ -577,7 +575,7 @@ export class WorkerPool {
   private isTimeout(error: unknown): boolean {
     const message = error instanceof Error ? error.message : String(error);
     const code = (error as { code?: unknown })?.code;
-    return /timed out|timeout/i.test(message) || code === -32001;
+    return /timed out|timeout/i.test(message) || code === SdkErrorCode.RequestTimeout;
   }
 
   /** The answer for a call that was never put on the wire. */

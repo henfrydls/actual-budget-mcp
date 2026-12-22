@@ -12,9 +12,8 @@ vi.mock('../../connection.js', () => ({
   getInternal: vi.fn(),
 }));
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/client';
+import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
 import { registerAllTools } from '../index.js';
 
 /**
@@ -95,7 +94,7 @@ describe('calling a tool with the wrong arguments', () => {
 
     // The index matters: a batch of three thousand rows with one bad one is
     // unfixable without it.
-    expect(said).toContain('transactions[0].amount');
+    expect(said).toContain('transactions.0.amount');
   });
 
   it('ignores an argument it does not know rather than refusing the call', async () => {

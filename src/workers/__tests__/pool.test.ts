@@ -228,6 +228,18 @@ describe('the worker pool', () => {
     expect(said(reply)).toContain('limit');
   }, 30_000);
 
+  it('says it as well when the reply arrives in pieces', async () => {
+    // What is left in the pipe after the buffer overflows ends in a newline,
+    // so it used to be read as a message, fail as JSON, and replace the error
+    // that names the cause: the answer was "Connection closed" (#322).
+    const workers = pool({ bufferBytes: 64 * 1024 }, ['--big-bytes=200000', '--piece-bytes=40000']);
+
+    const reply = await workers.call('sync-one', { name: 'get_budget_month', readOnly: true });
+
+    expect(reply.isError).toBe(true);
+    expect(said(reply)).toContain('limit');
+  }, 30_000);
+
   it('carries a reply larger than the transport would take by default', async () => {
     // The SDK's own buffer is 10 MB, and a budget's largest listing is
     // bigger than that: measured, `get_transactions` at 20,000 rows is
@@ -420,8 +432,8 @@ describe('the worker pool', () => {
     expect(said(again)).toContain('month of sync-one');
     expect(processes(pidFile).started).toHaveLength(1);
     expect(workers.openBudgets()).toEqual(['sync-one']);
-    // Said once, where that worker's own output goes.
-    expect(lines.some((line) => line.includes('[sync-one] transport error'))).toBe(true);
+    // The v2 SDK skips a line that is not JSON without reporting it.
+    expect(lines.some((line) => line.includes('[sync-one] transport error'))).toBe(false);
 
     await workers.stop();
     await new Promise((resolve) => setTimeout(resolve, 300));

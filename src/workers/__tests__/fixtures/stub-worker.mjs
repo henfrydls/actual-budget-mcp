@@ -5,8 +5,8 @@
 // budget, no network. What varies is told through the environment, which is
 // also what lets one of the tests read back exactly what the pool passed.
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { McpServer } from '@modelcontextprotocol/server';
 
 const budget = process.env.ACTUAL_BUDGET_ID ?? '(none)';
 // The capability is declared the way the real worker declares it: only when
@@ -27,6 +27,21 @@ const flag = (name) => {
 const slow = Number(flag('ready-ms') ?? '0');
 const dies = flag('die');
 const bigBytes = Number(flag('big-bytes') ?? '0');
+// How many bytes of a reply to write at a time, which is how a pipe delivers
+// it on a busy machine.
+const pieceBytes = Number(flag('piece-bytes') ?? '0');
+if (pieceBytes > 0) {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (data) => {
+    const bytes = Buffer.from(data);
+    const next = (from) => {
+      if (from >= bytes.length) return;
+      write(bytes.subarray(from, from + pieceBytes), () => setTimeout(next, 2, from + pieceBytes));
+    };
+    next(0);
+    return true;
+  };
+}
 const slowCall = Number(flag('slow-call-ms') ?? '0');
 // Where to write down that a call arrived, so that a test can count the
 // attempts a worker that dies mid-call would otherwise take with it.

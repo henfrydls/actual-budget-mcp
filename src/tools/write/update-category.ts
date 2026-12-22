@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -20,7 +20,7 @@ interface CategoryRow {
   group_id?: string;
 }
 
-export function registerUpdateCategory(server: McpServer): void {
+export function registerUpdateCategory(server: Registrar): void {
   server.tool(
     'update_category',
     'Rename or hide/unhide a budget category.',

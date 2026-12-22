@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { formatMoney } from '../../utils/money.js';
@@ -113,7 +113,7 @@ export async function getAccountsReport(): Promise<string> {
   return lines.join('\n');
 }
 
-export function registerListAccounts(server: McpServer): void {
+export function registerListAccounts(server: Registrar): void {
   server.tool(
     'list_accounts',
     'List all open accounts with their current balances, grouped into on-budget and off-budget. ' +

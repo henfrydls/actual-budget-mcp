@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -57,7 +57,7 @@ import { syncNow } from '../../utils/sync-clock.js';
  * wins is unchanged, it is the order they arrived in.
  */
 
-export function registerUpdateBudgetAmount(server: McpServer): void {
+export function registerUpdateBudgetAmount(server: Registrar): void {
   server.tool(
     'update_budget_amount',
     'Set the budgeted amount for a category in a specific month, or add to it with mode: "delta".',

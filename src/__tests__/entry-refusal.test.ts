@@ -23,7 +23,7 @@ vi.mock('@actual-app/api', () => ({
     integerToAmount: (c: number) => c / 100,
   },
 }));
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+vi.mock('@modelcontextprotocol/server', () => ({
   McpServer: class {
     tool() {}
     prompt() {}
@@ -33,7 +33,8 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
     }
   },
 }));
-vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
+vi.mock('@modelcontextprotocol/server/stdio', () => ({
+  serveStdio: () => StdioServerTransport(),
   StdioServerTransport: class {
     constructor() {
       StdioServerTransport();

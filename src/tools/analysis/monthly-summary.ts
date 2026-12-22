@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -8,7 +8,7 @@ import { sectionHeader, formatTable, formatPercent } from '../../utils/formatter
 import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
 
-export function registerMonthlySummary(server: McpServer): void {
+export function registerMonthlySummary(server: Registrar): void {
   server.tool(
     'monthly_summary',
     'Monthly financial summary showing income, expenses, savings, and savings rate across multiple months. Great for seeing trends in your overall financial health.',

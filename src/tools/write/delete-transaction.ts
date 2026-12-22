@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -169,7 +169,7 @@ export async function deleteTransactionGuarded(
   };
 }
 
-export function registerDeleteTransaction(server: McpServer): void {
+export function registerDeleteTransaction(server: Registrar): void {
   server.tool(
     'delete_transaction',
     'Delete a transaction by its ID. Destructive and irreversible: the first call only ' +

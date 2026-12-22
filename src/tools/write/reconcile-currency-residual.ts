@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -339,7 +339,7 @@ export async function reconcileCurrencyResidual(input: ReconcileResidualInput): 
   ];
 }
 
-export function registerReconcileCurrencyResidual(server: McpServer): void {
+export function registerReconcileCurrencyResidual(server: Registrar): void {
   server.tool(
     'reconcile_currency_residual',
     'Book an adjustment transaction to bring a multi-currency account to the balance the bank reports, clearing accumulated FX-rate residual. ' +

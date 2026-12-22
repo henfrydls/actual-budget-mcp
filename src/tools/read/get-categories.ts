@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -43,7 +43,7 @@ import {
  * group whose categories are all hidden keeps the old behaviour: it stays
  * out, and the closing line is what says they are there.
  */
-export function registerGetCategories(server: McpServer): void {
+export function registerGetCategories(server: Registrar): void {
   server.tool(
     'get_categories',
     'List all category groups with their categories and IDs. Useful for seeing the full budget structure.',

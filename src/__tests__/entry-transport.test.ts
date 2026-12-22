@@ -20,7 +20,8 @@ vi.mock('dotenv/config', () => ({}));
 vi.mock('../utils/http-timeout.js', () => ({}));
 vi.mock('@actual-app/api', () => ({ default: {}, getAccounts: vi.fn(), getCategoryGroups: vi.fn() }));
 vi.mock('../http.js', () => ({ startHttpServer: (...a: unknown[]) => startHttpServer(...a) }));
-vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
+vi.mock('@modelcontextprotocol/server/stdio', () => ({
+  serveStdio: () => StdioServerTransport(),
   StdioServerTransport: class {
     constructor() {
       StdioServerTransport();

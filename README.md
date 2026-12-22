@@ -903,7 +903,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 39.7 KiB to 47.6 KiB of tool descriptions, which is 7.9 KiB
+full set goes from 38.8 KiB to 46.7 KiB of tool descriptions, which is 7.9 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1045,10 +1045,10 @@ real client for `tools/list`:
 
 | `ACTUAL_TOOLSET` | Tools | `tools/list` |
 |---|---|---|
-| `full` (default) | 44 | 39.7 KiB |
+| `full` (default) | 44 | 38.8 KiB |
 | `chat` | 18 | 17.4 KiB |
 | `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.7 KiB |
-| `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.5 KiB |
+| `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.2 KiB |
 
 `chat` is the everyday set: reading the budget, recording and categorising
 transactions, and moving budgeted money between categories. What it leaves out

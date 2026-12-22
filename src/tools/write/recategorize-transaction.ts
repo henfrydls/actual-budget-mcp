@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -9,7 +9,7 @@ import { updatePreservingChildAmount } from '../../utils/transactions.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
-export function registerRecategorizeTransaction(server: McpServer): void {
+export function registerRecategorizeTransaction(server: Registrar): void {
   server.tool(
     'recategorize_transaction',
     'Change the category of an existing transaction.',

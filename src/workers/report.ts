@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import * as api from '@actual-app/api';
 import { openBudgetId } from '../utils/budgets.js';
 import type { VersionCheck } from '../utils/server-version.js';

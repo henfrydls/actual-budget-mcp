@@ -1,11 +1,14 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import type { Server } from 'node:http';
+import { hostHeaderValidation, localhostHostValidation } from '@modelcontextprotocol/express';
 import {
-  hostHeaderValidation,
-  localhostHostValidation,
-} from '@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+  NodeStreamableHTTPServerTransport,
+  toNodeHandler,
+  toWebRequest,
+} from '@modelcontextprotocol/node';
+import { createMcpHandler, isLegacyRequest } from '@modelcontextprotocol/server';
 import { createMcpServer } from './mcp-server.js';
+import { MAX_SUBSCRIPTIONS } from './utils/subscriptions.js';
 import { bearerFrom, tokenMatches } from './utils/http-auth.js';
 import { READ_PATH, WRITE_PATH, type HttpConfig } from './utils/http-config.js';
 import { isReadOnly } from './utils/mode.js';
@@ -159,7 +162,12 @@ function badBody(error: unknown, _req: Request, res: Response, next: NextFunctio
 }
 
 /** Serve one request, with its own server and transport. */
-async function serve(req: Request, res: Response, writes: boolean): Promise<void> {
+async function serve(
+  req: Request,
+  res: Response,
+  writes: boolean,
+  modern: ReturnType<typeof toNodeHandler>,
+): Promise<void> {
   // The specification lets a server that offers no stream say so, and this
   // one offers none: it is stateless and sends nothing a client did not ask
   // for. Left to the transport, a GET opens an SSE stream that nothing ever
@@ -174,8 +182,16 @@ async function serve(req: Request, res: Response, writes: boolean): Promise<void
     return;
   }
 
+  // A client on the 2026-07-28 protocol goes to the SDK's handler. One from
+  // before it is served exactly as it always was: the handler's own fallback
+  // answers it with an event stream instead of JSON, and DELETE with a 405.
+  if (!(await isLegacyRequest(await toWebRequest(req, req.body), req.body))) {
+    await modern(req, res, req.body);
+    return;
+  }
+
   const server = createMcpServer({ readOnly: !writes, includeRepairSync: writes });
-  const transport = new StreamableHTTPServerTransport({
+  const transport = new NodeStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
@@ -226,13 +242,21 @@ export function createHttpApp(config: HttpConfig) {
   app.use(entryChecks);
 
   const route = (path: string, token: string | undefined, allowed: boolean) => {
+    // One per path, so the read path's factory can never build a write tool.
+    const modern = toNodeHandler(
+      createMcpHandler(() => createMcpServer({ readOnly: !allowed, includeRepairSync: allowed }), {
+        legacy: 'reject',
+        responseMode: 'json',
+        maxSubscriptions: MAX_SUBSCRIPTIONS,
+      }),
+    );
     app.all(
       path,
       requires(token),
       express.json({ limit: BODY_LIMIT }),
       badBody,
       (req: Request, res: Response) => {
-        void serve(req, res, allowed).catch(() => {
+        void serve(req, res, allowed, modern).catch(() => {
           if (!res.headersSent) refuse(res, 500, 'The server could not handle that request.');
         });
       },

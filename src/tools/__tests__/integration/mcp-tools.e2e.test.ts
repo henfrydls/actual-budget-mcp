@@ -10,10 +10,9 @@ vi.mock('../../../connection.js', () => ({
   ensureConnection: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-
+import { Client } from '@modelcontextprotocol/client';
+import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
+import { sdkRegistrar } from '../../../utils/registrar.js';
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { registerCreateSplitTransaction } from '../../write/create-split-transaction.js';
 import { registerUpdateTransaction } from '../../write/update-transaction.js';
@@ -38,9 +37,9 @@ describe.skipIf(skip)('MCP tool wrapper E2E (#28/#25/#30 through the protocol)',
     await initTestEngine();
 
     const server = new McpServer({ name: 'test', version: '0.0.0' });
-    registerCreateSplitTransaction(server);
-    registerUpdateTransaction(server);
-    registerReconcileCurrencyResidual(server);
+    registerCreateSplitTransaction(sdkRegistrar(server));
+    registerUpdateTransaction(sdkRegistrar(server));
+    registerReconcileCurrencyResidual(sdkRegistrar(server));
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-client', version: '0.0.0' });

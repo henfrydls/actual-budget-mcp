@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -101,7 +101,7 @@ export async function deleteRuleGuarded(
   return { deleted: true, lines: [`Rule ${input.rule_id} deleted.`] };
 }
 
-export function registerDeleteRule(server: McpServer): void {
+export function registerDeleteRule(server: Registrar): void {
   server.tool(
     'delete_rule',
     'Delete a transaction rule by its ID. Destructive and irreversible: the first call ' +

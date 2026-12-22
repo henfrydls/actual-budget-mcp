@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -39,7 +39,7 @@ interface ToolReply {
   [key: string]: unknown;
 }
 
-export function registerHoldForNextMonth(server: McpServer): void {
+export function registerHoldForNextMonth(server: Registrar): void {
   server.tool(
     'hold_for_next_month',
     "Hold some of a month's unassigned money so it carries into the next month, " +

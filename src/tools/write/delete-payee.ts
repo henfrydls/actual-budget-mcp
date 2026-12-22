@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -60,7 +60,7 @@ export async function deletePayeeGuarded(
   return { deleted: true, lines: [`Payee "${payeeName}" deleted.`] };
 }
 
-export function registerDeletePayee(server: McpServer): void {
+export function registerDeletePayee(server: Registrar): void {
   server.tool(
     'delete_payee',
     'Delete a payee. Destructive and irreversible: the first call only previews, and ' +

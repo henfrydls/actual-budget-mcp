@@ -8,10 +8,9 @@ vi.mock('../../../connection.js', () => ({
   ensureConnection: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-
+import { Client } from '@modelcontextprotocol/client';
+import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
+import { sdkRegistrar } from '../../../utils/registrar.js';
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { registerCreateTransaction } from '../../write/create-transaction.js';
 
@@ -34,7 +33,7 @@ describe.skipIf(skip)('create_transaction duplicate warning through the protocol
   beforeAll(async () => {
     await initTestEngine();
     const server = new McpServer({ name: 'test', version: '0.0.0' });
-    registerCreateTransaction(server);
+    registerCreateTransaction(sdkRegistrar(server));
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-client', version: '0.0.0' });
     await server.connect(serverTransport);
