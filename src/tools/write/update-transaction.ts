@@ -9,15 +9,55 @@ import { requireTransaction, updatePreservingChildAmount } from '../../utils/tra
 import { describeError } from '../../utils/errors.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
+import { findSavedRow } from '../../utils/write-marker.js';
+import { isOffBudget } from '../../utils/transfer-rule.js';
 
 export interface UpdateTransactionInput {
   transaction_id: string;
   amount?: number;
   payee?: string;
-  category?: string;
+  /** A name or id, or null to leave the transaction without a category. */
+  category?: string | null;
   date?: string;
   notes?: string;
   cleared?: boolean;
+}
+
+/**
+ * Refuse to take the category off a row where that means nothing (#305).
+ *
+ * Both of these already hold no category of their own, so the update would
+ * change nothing and the reply would still say the transaction is now
+ * uncategorized:
+ *
+ *  - the parent of a split, whose categories live on its parts;
+ *  - a transfer between two accounts on the same side of the budget, where
+ *    Actual keeps the category empty. A transfer that crosses the edge of the
+ *    budget does carry one, and that one can be removed.
+ */
+async function requireRemovableCategory(id: string): Promise<void> {
+  const row = await findSavedRow(id);
+  if (!row) {
+    throw new Error(`Transaction ${id} could not be read just now, so nothing was updated.`);
+  }
+  if (row.isParent) {
+    throw new Error(
+      'This is a split transaction: its categories are on its parts, not on the transaction ' +
+        'itself, so nothing was updated. To leave a part without a category, pass the id of ' +
+        'that part. get_transactions lists them.',
+    );
+  }
+  if (row.transferId === null) return;
+  const accounts = await api.getAccounts();
+  const here = accounts.find((a) => a.id === row.account);
+  const there = accounts.find((a) => a.id === row.payeeTransferAccount);
+  if (here && there && isOffBudget(here) === isOffBudget(there)) {
+    throw new Error(
+      `This is a transfer between ${here.name} and ${there.name}, which are on the same side ` +
+        'of your budget. Actual keeps no category on those, so there is none to remove and ' +
+        'nothing was updated.',
+    );
+  }
 }
 
 /**
@@ -42,6 +82,12 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   // Before any field is resolved, because the payee branch below can create a
   // payee, and that would outlive the refusal (#296).
   await requireTransaction(input.transaction_id, 'updated');
+
+  // Also before the payee branch, for the same reason. A new payee can turn a
+  // transfer into an ordinary transaction, and then there is nothing to refuse.
+  if (input.category === null && input.payee === undefined) {
+    await requireRemovableCategory(input.transaction_id);
+  }
 
   const updates: Record<string, unknown> = {};
   const changes: string[] = [];
@@ -71,7 +117,10 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     changes.push(`Payee → ${byId?.name || input.payee}`);
   }
 
-  if (input.category !== undefined) {
+  if (input.category === null) {
+    updates.category = null;
+    changes.push('Category → none, the transaction is now uncategorized');
+  } else if (input.category !== undefined) {
     updates.category = await resolveCategoryId(input.category);
     const categories = await api.getCategories();
     const cat = categories.find((c) => c.id === updates.category);
@@ -112,7 +161,11 @@ export function registerUpdateTransaction(server: McpServer): void {
         .optional()
         .describe('New amount (negative for expenses, positive for income). Human amounts, not cents.'),
       payee: z.string().optional().describe('New payee name'),
-      category: z.string().optional().describe('New category name or ID'),
+      category: z
+        .string()
+        .nullable()
+        .optional()
+        .describe('New category name or ID, or null to leave the transaction uncategorized'),
       date: z
         .string()
         .optional()

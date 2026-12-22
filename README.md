@@ -1156,7 +1156,7 @@ than one budget, so it is not counted here: see
 
 **create_transaction** - `account` (required): account name | `amount` (required): negative for expenses, positive for income | `payee` (optional): naming one of your accounts makes it a transfer and creates the matching row there | `category` (optional): a category means this is an ordinary purchase rather than a transfer, but only when both accounts are on budget, for when a shop shares an account's name; if either account is off budget it stays a transfer, since money is crossing the edge of the budget | `date` (optional) | `notes` (optional) | `cleared` (optional): on a transfer it applies to both sides | `allow_duplicate` (optional): create it even though one with the same account, date and amount exists
 
-**update_transaction** - `transaction_id` (required) | `amount`, `payee`, `category`, `date`, `notes`, `cleared` (all optional)
+**update_transaction** - `transaction_id` (required) | `amount`, `payee`, `category`, `date`, `notes`, `cleared` (all optional). `category: null` leaves the transaction uncategorized; it is refused on a split transaction, whose categories are on its parts, and on a transfer between two accounts on the same side of the budget, which has none
 
 **delete_transaction** - `transaction_id` (required) | `confirm` (optional): must be true to delete; without it the tool only previews
 

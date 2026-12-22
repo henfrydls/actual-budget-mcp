@@ -15,7 +15,12 @@ export function registerRecategorizeTransaction(server: McpServer): void {
     'Change the category of an existing transaction.',
     {
       transaction_id: z.string().describe('Transaction ID'),
-      category: z.string().describe('New category name or ID'),
+      category: z
+        .string()
+        .describe(
+          'New category name or ID. To remove the category instead, use update_transaction ' +
+            'with category: null.',
+        ),
     },
     { title: 'Recategorize transaction', readOnlyHint: false, idempotentHint: true },
     async ({ transaction_id, category }) =>
