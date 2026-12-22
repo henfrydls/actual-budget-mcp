@@ -161,10 +161,8 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
       // duplicate behind, which is the harm this exists to prevent; the caller
       // decides first, the way the destructive tools already ask.
       //
-      // Unlike those, this is not returned with `isError`. Theirs is set so a
-      // repeated call cannot destroy anything by accident; here a repeated
-      // call creates nothing at all, and flagging an error would push an agent
-      // towards the retry that duplicates.
+      // And like those, it is not returned with `isError`: nothing failed, and
+      // an agent that reads an error retries, which is what duplicates.
       return describePossibleDuplicates(existing, acctNameForCheck, input.duplicateAdvice);
     }
   }

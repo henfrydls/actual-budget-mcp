@@ -3,7 +3,7 @@ import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { describeError } from '../../utils/errors.js';
-import { requireConfirmation } from '../../utils/confirm.js';
+import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { syncNow } from '../../utils/sync-clock.js';
 import { loadRuleNames, describeRule, type RuleNames } from '../../utils/rule-describe.js';
 
@@ -34,7 +34,7 @@ export interface DeleteRuleInput {
  */
 export async function deleteRuleGuarded(
   input: DeleteRuleInput,
-): Promise<{ deleted: boolean; lines: string[] }> {
+): Promise<DeletionOutcome> {
   await ensureConnection();
 
   const rules = await api.getRules();
@@ -89,7 +89,7 @@ export async function deleteRuleGuarded(
   });
 
   if (!confirmation.confirmed) {
-    return { deleted: false, lines: confirmation.lines };
+    return { deleted: false, preview: true, lines: confirmation.lines };
   }
 
   const result = await api.deleteRule(input.rule_id);
@@ -116,11 +116,7 @@ export function registerDeleteRule(server: McpServer): void {
     { title: 'Delete automation rule', readOnlyHint: false, destructiveHint: true },
     async (input) => {
       try {
-        const { deleted, lines } = await deleteRuleGuarded(input);
-        return {
-          content: [{ type: 'text' as const, text: lines.join('\n') }],
-          ...(deleted ? {} : { isError: true }),
-        };
+        return deletionReply(await deleteRuleGuarded(input));
       } catch (error) {
         return {
           content: [{ type: 'text' as const, text: `Error: ${describeError(error)}` }],

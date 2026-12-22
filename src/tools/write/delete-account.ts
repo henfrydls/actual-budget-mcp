@@ -5,7 +5,7 @@ import { ensureConnection } from '../../connection.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
 import { formatMoney } from '../../utils/money.js';
 import { describeError } from '../../utils/errors.js';
-import { requireConfirmation } from '../../utils/confirm.js';
+import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
@@ -19,11 +19,6 @@ export interface DeleteAccountInput {
   account: string;
   confirm?: boolean;
   confirm_name?: string;
-}
-
-export interface DeleteAccountResult {
-  deleted: boolean;
-  lines: string[];
 }
 
 /**
@@ -43,7 +38,7 @@ export interface DeleteAccountResult {
  */
 export async function deleteAccountGuarded(
   input: DeleteAccountInput,
-): Promise<DeleteAccountResult> {
+): Promise<DeletionOutcome> {
   await ensureConnection();
 
   const accountId = await resolveAccountId(input.account);
@@ -91,7 +86,7 @@ export async function deleteAccountGuarded(
   });
 
   if (!confirmation.confirmed) {
-    return { deleted: false, lines: confirmation.lines };
+    return { deleted: false, preview: true, lines: confirmation.lines };
   }
 
   await api.deleteAccount(accountId);
@@ -133,13 +128,7 @@ export function registerDeleteAccount(server: McpServer): void {
       // the same table the duplicate check reads (#111).
       queueTransactionWrite(async () => {
       try {
-        const { deleted, lines } = await deleteAccountGuarded(input);
-        return {
-          content: [{ type: 'text', text: lines.join('\n') }],
-          // Not deleting is reported as an error so the confirmation step is
-          // never mistaken for a completed deletion.
-          ...(deleted ? {} : { isError: true }),
-        };
+        return deletionReply(await deleteAccountGuarded(input));
       } catch (error) {
         const message = describeError(error);
         return {

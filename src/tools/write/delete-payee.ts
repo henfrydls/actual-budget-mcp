@@ -4,7 +4,7 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { resolvePayeeId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
-import { requireConfirmation } from '../../utils/confirm.js';
+import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
@@ -26,7 +26,7 @@ export interface DeletePayeeInput {
  */
 export async function deletePayeeGuarded(
   input: DeletePayeeInput,
-): Promise<{ deleted: boolean; lines: string[] }> {
+): Promise<DeletionOutcome> {
   await ensureConnection();
   const payeeId = await resolvePayeeId(input.payee);
 
@@ -51,7 +51,7 @@ export async function deletePayeeGuarded(
   });
 
   if (!confirmation.confirmed) {
-    return { deleted: false, lines: confirmation.lines };
+    return { deleted: false, preview: true, lines: confirmation.lines };
   }
 
   await api.deletePayee(payeeId);
@@ -81,11 +81,7 @@ export function registerDeletePayee(server: McpServer): void {
       // Deleting a payee rewrites the transactions that referenced it (#111).
       queueTransactionWrite(async () => {
       try {
-        const { deleted, lines } = await deletePayeeGuarded(input);
-        return {
-          content: [{ type: 'text' as const, text: lines.join('\n') }],
-          ...(deleted ? {} : { isError: true }),
-        };
+        return deletionReply(await deletePayeeGuarded(input));
       } catch (error) {
         return {
           content: [{ type: 'text' as const, text: `Error: ${describeError(error)}` }],
