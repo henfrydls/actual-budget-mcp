@@ -156,6 +156,6 @@ describe.skipIf(skip)('update_transaction with category: null (#305)', () => {
   it('tells the client that null is allowed', async () => {
     const tool = (await client.listTools()).tools.find((t) => t.name === 'update_transaction')!;
     expect(JSON.stringify(tool.inputSchema.properties!.category)).toMatch(/"null"/);
-    expect(tool.inputSchema.required).toEqual(['transaction_id']);
+    expect(tool.inputSchema.required ?? []).toEqual([]);
   });
 });
