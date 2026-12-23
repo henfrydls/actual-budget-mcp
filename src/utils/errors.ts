@@ -11,6 +11,7 @@
  * is in practice a sync/load failure, that is the case the fallback speaks to.
  */
 
+import { API_KEY_STOPPED_WORKING, usesApiKey } from './api-key.js';
 import { readDataDirLock, activeDataDir, effectiveDataDir } from './data-dir-lock.js';
 import { readEnv } from './env.js';
 import { withoutCredentials } from './redact.js';
@@ -234,6 +235,20 @@ const CODE_HELP: Record<string, string> = {
   internal: ' Actual reported an internal failure and gave no further detail.',
 };
 
+/**
+ * What the same codes mean with an API key (#325), where the advice about
+ * passwords and new tokens would send the reader to the wrong place.
+ */
+const KEY_CODE_HELP: Record<string, string> = {
+  unauthorized: API_KEY_STOPPED_WORKING,
+  'token-expired':
+    'Actual dropped the session this server opened with its API key, which is why the ' +
+    'sync was refused. The budget itself is open and undamaged, and the local copy is ' +
+    'intact. This server goes back in with the same key by itself and retries, a limited ' +
+    'number of times an hour, so seeing this means that was tried and did not work, or ' +
+    'that it has been tried too recently.',
+};
+
 /** Codes that mean "nothing answered", which is what the generic text assumes. */
 const NETWORK_CODES = new Set(['network-failure', 'timeout', 'ETIMEDOUT', 'ECONNREFUSED']);
 
@@ -425,6 +440,8 @@ function describeFailure(error: unknown, options: DescribeErrorOptions): string 
     if (reason === '' || NETWORK_CODES.has(reason)) {
       return unknownOpenHelp(reason, options) + quoting(error) + caution + contention;
     }
+    const forKey = usesApiKey() ? KEY_CODE_HELP[reason] : undefined;
+    if (forKey !== undefined) return forKey + quoting(error) + caution + contention;
     const known = CODE_HELP[reason];
     // An expired session is the one code whose explanation contradicts the
     // sentence in front of it: "a problem opening" and then "the budget

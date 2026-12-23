@@ -21,7 +21,7 @@
     },
     {
       "name": "Session token (OIDC servers only)",
-      "description": "For servers behind OIDC, which have no password. Use this instead of the password; if both are set, the token wins.",
+      "description": "For servers behind OIDC, which have no password. Also takes an Actual API key (Actual 26.12 or newer). Use this instead of the password; if both are set, this one wins.",
       "envVar": "ACTUAL_SESSION_TOKEN",
       "sensitive": true
     },

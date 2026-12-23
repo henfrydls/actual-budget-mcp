@@ -1,3 +1,11 @@
+import { withoutCredentials } from './redact.js';
+
+function clean(args: unknown[]): unknown[] {
+  // The engine prints the body of a request that failed, and the credential
+  // travels in some of those bodies.
+  return args.map((arg) => (typeof arg === 'string' ? withoutCredentials(arg) : arg));
+}
+
 /**
  * The engine's console, kept off stdout.
  *
@@ -28,9 +36,9 @@ export function sendConsoleToStderr(): () => void {
   // Through `console.error` rather than `process.stderr.write`, so that
   // formatting, inspection of objects and anything a host has installed on
   // the console are the engine's own and not reimplemented here.
-  console.log = (...args: unknown[]) => console.error(...args);
-  console.info = (...args: unknown[]) => console.error(...args);
-  console.warn = (...args: unknown[]) => console.error(...args);
+  console.log = (...args: unknown[]) => console.error(...clean(args));
+  console.info = (...args: unknown[]) => console.error(...clean(args));
+  console.warn = (...args: unknown[]) => console.error(...clean(args));
 
   return () => {
     console.log = original.log;

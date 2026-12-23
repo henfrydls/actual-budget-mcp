@@ -83,6 +83,67 @@ describe('signing in again', () => {
     expect(api.init).not.toHaveBeenCalled();
   });
 
+  describe('with an Actual API key (#325)', () => {
+    const KEY = `actual_${'k'.repeat(43)}`;
+    const refusal = Object.assign(new Error('invalid or expired session token'), {
+      code: 'token-expired',
+    });
+
+    beforeEach(() => {
+      delete process.env.ACTUAL_PASSWORD;
+      process.env.ACTUAL_SESSION_TOKEN = KEY;
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('signs in again with the same key, and sends no password', async () => {
+      process.env.ACTUAL_PASSWORD = 'also set';
+      await expect(reauthenticate()).resolves.toEqual({ outcome: 'signed-in' });
+
+      expect(vi.mocked(api.init).mock.calls[0][0]).toMatchObject({ sessionToken: KEY });
+      expect(vi.mocked(api.init).mock.calls[0][0]).not.toHaveProperty('password');
+    });
+
+    it('still has the usual two an hour after the loss that opening causes, and no more', async () => {
+      vi.useFakeTimers();
+      const at = async (time: string) => {
+        vi.setSystemTime(new Date(`2026-12-23T${time}Z`));
+        return (await reauthenticate()).outcome;
+      };
+
+      expect(await at('09:00:00'), 'the one opening causes').toBe('signed-in');
+      expect(await at('09:00:05'), 'a second loss right after').toBe('signed-in');
+      expect(await at('09:10:00')).toBe('waiting');
+      expect(await at('09:21:00')).toBe('signed-in');
+      for (const time of ['09:42:00', '09:50:00', '09:59:00']) {
+        expect(await at(time)).toBe('waiting');
+      }
+      expect(api.init).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops for good when the server refuses the key', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-23T09:00:00Z'));
+      vi.mocked(api.init).mockRejectedValue(refusal);
+
+      expect((await reauthenticate()).outcome).toBe('refused');
+      vi.setSystemTime(new Date('2026-12-23T15:00:00Z'));
+      expect((await reauthenticate()).outcome).toBe('refused');
+      expect(api.init, 'a refused key is not sent again').toHaveBeenCalledOnce();
+    });
+
+    it('tries again later when the server could not be reached', async () => {
+      vi.mocked(api.init).mockRejectedValueOnce(
+        Object.assign(new Error('server offline'), { code: 'network-failure' }),
+      );
+
+      expect((await reauthenticate()).outcome).toBe('failed');
+      expect((await reauthenticate()).outcome).toBe('signed-in');
+    });
+  });
+
   it('waits between attempts, and stops after two in an hour', async () => {
     vi.useFakeTimers();
     try {

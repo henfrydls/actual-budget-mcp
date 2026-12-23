@@ -62,6 +62,15 @@
  */
 const USERINFO = /([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/?#"'<>`,]*@/gi;
 
+/**
+ * An Actual API key, wherever it turns up (#325).
+ *
+ * By shape and not by comparing with the configuration, so it also covers a
+ * key in ACTUAL_PASSWORD or one quoted by the engine. The server makes them
+ * as `actual_` and 43 characters; anything shorter is a name, not a key.
+ */
+const API_KEY = /actual_[A-Za-z0-9_-]{43,}/g;
+
 export function withoutCredentials(text: string | undefined): string {
-  return (text ?? '').replace(USERINFO, '$1');
+  return (text ?? '').replace(USERINFO, '$1').replace(API_KEY, 'actual_***');
 }

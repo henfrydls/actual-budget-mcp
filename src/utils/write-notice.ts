@@ -1,6 +1,7 @@
 import { describeError } from './errors.js';
 import { withSyncScope, type SyncScope } from './sync-clock.js';
 import type { McpServerLike } from './read-sync.js';
+import { API_KEY_REFUSED, sessionLost, usesApiKey } from './api-key.js';
 
 /**
  * Say when a write did not reach the Actual server (#162).
@@ -50,6 +51,7 @@ function whyNotSignedIn(scope: SyncScope, now: number): string | undefined {
 
   switch (recovery.outcome) {
     case 'refused':
+      if (usesApiKey()) return ` ${API_KEY_REFUSED}`;
       return (
         ' The session with the Actual server had expired and Actual refused the password ' +
         'this server is configured with, so it could not sign in again: check ' +
@@ -67,14 +69,14 @@ function whyNotSignedIn(scope: SyncScope, now: number): string | undefined {
       // cannot be read as the wrong hour.
       const minutes = Math.max(1, Math.ceil(((recovery.nextAttemptAt ?? now) - now) / 60_000));
       return (
-        ' The session with the Actual server had expired. This server signs in again at ' +
+        ` ${sessionLost()}. This server signs in again at ` +
         'most twice an hour and had done so recently, so it did not try this time; the ' +
         `next attempt is allowed in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
       );
     }
     case 'failed':
       return (
-        ' The session with the Actual server had expired and signing in again did not ' +
+        ` ${sessionLost()} and signing in again did not ` +
         `work either. Reason: ${describeError(recovery.error, {
           omitUncertainWriteCaution: true,
         }).trim()}`
@@ -94,7 +96,7 @@ export function syncFailureNotice(scope: SyncScope, now = Date.now()): string | 
 
     const signedIn =
       scope.reauthenticated === true
-        ? ' The session with the Actual server had expired, so this server signed in ' +
+        ? ` ${sessionLost()}, so this server signed in ` +
           'again, and the sync failed even so.'
         : '';
     // Nothing about the contention note here (#206): `describeError` decides
@@ -108,7 +110,7 @@ export function syncFailureNotice(scope: SyncScope, now = Date.now()): string | 
 
   if (scope.reauthenticated === true) {
     return (
-      'The session with the Actual server had expired, so this server signed in again and ' +
+      `${sessionLost()}, so this server signed in again and ` +
       'the change reached the server on the second attempt.'
     );
   }

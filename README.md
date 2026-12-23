@@ -486,7 +486,7 @@ and is not in this release.
 |----------|----------|-------------|
 | `ACTUAL_SERVER_URL` | Yes | Your Actual Budget server URL. See [Which URL and port](#which-url-and-port) |
 | `ACTUAL_PASSWORD` | Yes* | Server password (set in Actual Budget under Settings). *Not needed if you use `ACTUAL_SESSION_TOKEN` |
-| `ACTUAL_SESSION_TOKEN` | No | For servers behind **OIDC**, which have no password. Use this instead of `ACTUAL_PASSWORD`; if both are set, the token wins |
+| `ACTUAL_SESSION_TOKEN` | No | For servers behind **OIDC**, which have no password. Also takes an [Actual API key](#using-an-actual-api-key) (Actual 26.12 or newer). Use this instead of `ACTUAL_PASSWORD`; if both are set, this one wins |
 | `ACTUAL_BUDGET_ID` | Yes | Budget Sync ID (found in Settings > Show advanced settings) |
 | `ACTUAL_BUDGET_IDS` | No | Every budget this server serves, comma separated, when it is more than one. Each tool then takes a `budget_id`. See [More than one budget](#more-than-one-budget) |
 | `ACTUAL_ENCRYPTION_PASSWORD` | No | Only if your budget file is encrypted |
@@ -523,6 +523,25 @@ often cannot find it.
 Treat the token like a password: it grants the same access. It also expires; if
 it does, the server says so and tells you to issue a new one, rather than
 blaming a password you do not have.
+
+### Using an Actual API key
+
+Actual 26.12 can create API keys that only reach the budgets you choose. This
+server takes one in `ACTUAL_SESSION_TOKEN`, with `ACTUAL_PASSWORD` left empty.
+To create one in Actual, open the budget and go to **Settings → General →
+Security → API keys → Add key**.
+
+- With `ACTUAL_BUDGET_IDS`, the key needs access to every budget in the list.
+- An encrypted budget still needs `ACTUAL_ENCRYPTION_PASSWORD`.
+- Bank sync through connections the server shares between budgets needs a key
+  created with **Allow bank sync using shared connections** ticked. That
+  permission reaches accounts outside the key's budget too.
+
+Actual has a known problem with keys
+([actualbudget/actual#10062](https://github.com/actualbudget/actual/issues/10062)):
+once seven days have passed since the budget was last uploaded or downloaded in
+full, opening it drops the key's session and syncing stops. When that happens,
+this server signs in again with the same key by itself.
 
 ### Which URL and port
 

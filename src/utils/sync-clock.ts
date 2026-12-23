@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import * as api from '@actual-app/api';
 import { refreshBudgetDecimalPlaces } from './currency.js';
 import { reauthenticate, type Reauthentication } from '../connection.js';
+import { API_KEY_REFUSED, usesApiKey } from './api-key.js';
+import { alreadyDescribed } from './errors.js';
 
 /**
  * When this process last managed to sync, in one place (#126).
@@ -182,6 +184,13 @@ async function signInAndSync(): Promise<SyncOutcome> {
   if (code !== 'token-expired') return first;
 
   const recovery = await reauthenticate();
+  if (recovery.outcome === 'refused' && usesApiKey()) {
+    // The refusal is the news, not the lost session that led to it, and it is
+    // recorded so that the reads that follow say it too (#325).
+    const error = alreadyDescribed(API_KEY_REFUSED);
+    markFailedSync(error);
+    return { ok: false, error, recovery };
+  }
   if (recovery.outcome !== 'signed-in') return { ...first, recovery };
 
   const second = await attempt();
