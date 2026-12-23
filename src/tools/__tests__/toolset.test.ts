@@ -141,6 +141,33 @@ describe('the chat toolset (#222)', () => {
     expect([...NOT_IN_CHAT.keys()].filter((name) => !all.includes(name))).toEqual([]);
   });
 
+  it('never sends a client to a tool it was not offered', () => {
+    const offered = () => {
+      const tools = new Map<string, string>();
+      registerAllTools({
+        tool: (name: string, description: string) => {
+          tools.set(name, description);
+        },
+      } as never);
+      return tools;
+    };
+    const all = [...offered().keys()];
+
+    for (const toolset of ['full', 'chat']) {
+      for (const readOnly of ['0', '1']) {
+        process.env.ACTUAL_TOOLSET = toolset;
+        process.env.ACTUAL_READ_ONLY = readOnly;
+        const tools = offered();
+        for (const [name, description] of tools) {
+          const missing = all.filter(
+            (other) => new RegExp(`\\b${other}\\b`).test(description) && !tools.has(other),
+          );
+          expect(missing, `${name}, ${toolset}, read-only ${readOnly}`).toEqual([]);
+        }
+      }
+    }
+  });
+
   it('narrows with read-only rather than fighting it', () => {
     process.env.ACTUAL_TOOLSET = 'chat';
     process.env.ACTUAL_READ_ONLY = '1';

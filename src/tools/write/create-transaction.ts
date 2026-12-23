@@ -668,9 +668,9 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
 export function registerCreateTransaction(server: Registrar): void {
   server.tool(
     'create_transaction',
-    'Add a new transaction to an account. Use negative amounts for expenses, positive for income. ' +
-      'If a transaction with the same account, date and amount already exists, this creates nothing ' +
-      'and returns the existing one instead; pass allow_duplicate to go ahead anyway.',
+    'Record one transaction in an account. A payee that does not exist is created; one that is the name of another of your accounts makes this a transfer. ' +
+      'If a transaction with the same account, date and amount already exists, nothing is created and that one is returned, unless allow_duplicate is set. ' +
+      'For several, use create_transactions; for one purchase across categories, create_split_transaction.',
     {
       account: z.string().describe('Account name or ID'),
       amount: z

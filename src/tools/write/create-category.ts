@@ -10,7 +10,8 @@ import { requireName } from '../../utils/names.js';
 export function registerCreateCategory(server: Registrar): void {
   server.tool(
     'create_category',
-    'Create a new budget category within a category group.',
+    'Add a category to an existing group and return its id. A name already used in that group is refused. ' +
+      'The same name in another group is allowed, and is then ambiguous without the id. For a new group, use create_category_group.',
     {
       name: z.string().describe('Name for the new category'),
       group: z.string().describe('Category group name or ID to add this category to'),

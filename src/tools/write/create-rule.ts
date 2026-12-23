@@ -516,7 +516,8 @@ export async function createRuleFromInput(input: CreateRuleInput): Promise<strin
 export function registerCreateRule(server: Registrar): void {
   server.tool(
     'create_rule',
-    'Create a transaction rule. When a transaction matches the condition, the action is applied automatically.',
+    'Create a rule with one condition and one action, and return it with its id. It applies to transactions added or imported from now on, ' +
+      'not to those already there. The same rule is saved again if it exists, so look in get_rules first.',
     {
       condition_field: z
         .string()

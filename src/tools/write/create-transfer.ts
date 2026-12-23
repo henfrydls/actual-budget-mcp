@@ -32,7 +32,9 @@ import { syncNow } from '../../utils/sync-clock.js';
 export function registerCreateTransfer(server: Registrar): void {
   server.tool(
     'create_transfer',
-    'Create a transfer between two accounts.',
+    'Move money between two accounts: a transaction out of from_account and the linked one into to_account. ' +
+      'Do not record either side with create_transaction as well. If the same transfer is already there on that date, nothing is created and the existing one is returned. ' +
+      'It sets no category. When one account is off budget, the on-budget side can take one with recategorize_transaction.',
     {
       from_account: z.string().describe('Source account name or ID'),
       to_account: z.string().describe('Destination account name or ID'),
