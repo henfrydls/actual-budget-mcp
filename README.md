@@ -1403,7 +1403,7 @@ Compared with other Actual Budget MCP servers, as of December 2026:
 
 Read from the source of [s-stefanov/actual-mcp](https://github.com/s-stefanov/actual-mcp) 1.15.1, its fork [amin3mej/actual-mcp](https://github.com/amin3mej/actual-mcp) 1.16.1, [agigante80/actual-mcp-server](https://github.com/agigante80/actual-mcp-server) 0.47.1 and [EllaMaxine/actual-budget-mcp](https://github.com/EllaMaxine/actual-budget-mcp) 1.0.3. If a row is out of date, [open an issue](https://github.com/henfrydls/actual-budget-mcp/issues).
 
-Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), merging payees ([#149](https://github.com/henfrydls/actual-budget-mcp/issues/149)), editing many transactions in one call ([#298](https://github.com/henfrydls/actual-budget-mcp/issues/298)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
+Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), merging payees ([#149](https://github.com/henfrydls/actual-budget-mcp/issues/149)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
 
 ## Security
 
