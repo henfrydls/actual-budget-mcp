@@ -62,6 +62,55 @@
  */
 const USERINFO = /([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/?#"'<>`,]*@/gi;
 
+/**
+ * An Actual API key, wherever it turns up (#325).
+ *
+ * By shape and not by comparing with the configuration, so it also covers a
+ * key in ACTUAL_PASSWORD or one quoted by the engine. The server makes them
+ * as `actual_` and 43 characters; anything shorter is a name, not a key.
+ */
+const API_KEY = /actual_[A-Za-z0-9_-]{43,}/g;
+
 export function withoutCredentials(text: string | undefined): string {
-  return (text ?? '').replace(USERINFO, '$1');
+  return (text ?? '').replace(USERINFO, '$1').replace(API_KEY, 'actual_***');
+}
+
+/** What this server is configured with that must not be printed. */
+const SECRET_VARIABLES = [
+  'ACTUAL_PASSWORD',
+  'ACTUAL_SESSION_TOKEN',
+  'ACTUAL_ENCRYPTION_PASSWORD',
+] as const;
+
+/**
+ * Replace anything the user configured as a secret before quoting the engine.
+ *
+ * What this cleans goes to places that are all wrong for a password: a tool
+ * reply, which the model reads; stderr, which a host writes to a log file;
+ * and the text a message asks the person to paste into a public issue. The
+ * engine builds its own error strings and prints the body of a request that
+ * failed, so what it says is filtered rather than trusted.
+ *
+ * Each value is looked for as it is and as `JSON.stringify` writes it, which
+ * is how a request body is printed: a password with a quote or a backslash
+ * in it does not match itself there.
+ *
+ * Only values actually configured are replaced, longest first so a token that
+ * contains the password does not leave the tail behind. Short values are left
+ * alone: a one or two character secret would match half the sentence, and
+ * redacting the whole line would hide the thing it was quoted for.
+ *
+ * Kept apart from `withoutCredentials`, which goes by shape and runs on every
+ * reply: a password that is also an ordinary word would come out of payee
+ * names and notes there.
+ */
+export function redactSecrets(text: string): string {
+  const secrets = SECRET_VARIABLES.map((name) => process.env[name])
+    .filter((value): value is string => typeof value === 'string' && value.length >= 4)
+    .flatMap((value) => [value, JSON.stringify(value).slice(1, -1)])
+    .sort((a, b) => b.length - a.length);
+
+  let out = text;
+  for (const secret of secrets) out = out.split(secret).join('***');
+  return out;
 }

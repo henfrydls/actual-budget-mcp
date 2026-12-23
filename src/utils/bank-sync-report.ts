@@ -2,6 +2,7 @@ import * as api from '@actual-app/api';
 import { getInternal } from '../connection.js';
 import { describeError } from './errors.js';
 import { formatMoney } from './money.js';
+import { API_KEY_BANK_SYNC, usesApiKey } from './api-key.js';
 
 /**
  * What a bank sync brought in, from what the engine says it did (#221).
@@ -207,6 +208,11 @@ export interface AccountSync {
  */
 function describeEngineError(error: EngineSyncError): string {
   const message = error.message?.trim() || 'The sync failed and the engine gave no reason.';
+  // The Actual server's refusal and not the bank's (#325): on its own it reads
+  // as the bank rejecting the user.
+  if (usesApiKey() && [message, error.category, error.code].includes('permission-denied')) {
+    return `${API_KEY_BANK_SYNC} The server answered: permission-denied.`;
+  }
   const provider = [error.category, error.code].filter(Boolean).join(' / ');
   return provider ? `${message} The provider answered: ${provider}.` : message;
 }

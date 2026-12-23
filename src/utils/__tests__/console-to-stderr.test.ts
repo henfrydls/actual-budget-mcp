@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { format } from 'node:util';
 import { sendConsoleToStderr } from '../console-to-stderr.js';
 
 /**
@@ -10,10 +11,10 @@ import { sendConsoleToStderr } from '../console-to-stderr.js';
  * is what moves. A worker is this same entry point, so a worker keeps it.
  */
 describe('the engine’s console', () => {
-  const restores: Array<() => void> = [];
+  const real = { log: console.log, info: console.info, warn: console.warn, error: console.error };
 
   afterEach(() => {
-    while (restores.length > 0) restores.pop()?.();
+    Object.assign(console, real);
   });
 
   /** What was printed where, with the console as the code under test sees it. */
@@ -25,8 +26,7 @@ describe('the engine’s console', () => {
     console.log = (...args: unknown[]) => out.push(args);
     console.error = (...args: unknown[]) => err.push(args);
     try {
-      const restore = sendConsoleToStderr();
-      restores.push(restore);
+      sendConsoleToStderr();
       run();
       return { out, err };
     } finally {
@@ -50,25 +50,72 @@ describe('the engine’s console', () => {
     ]);
   });
 
+  describe('with a credential in what it prints', () => {
+    const env = { ...process.env };
+    afterEach(() => {
+      process.env = { ...env };
+    });
+
+    /** What the engine prints when a sign-in is answered with an error. */
+    const body = (data: object) =>
+      `API call failed: http://localhost:5006/account/login\nData: ${JSON.stringify(data, null, 2)}`;
+    const printed = (run: () => void) => capture(run).err.map((args) => format(...args)).join('\n');
+
+    it.each([
+      ['a plain password', 'ACTUAL_PASSWORD', 'plainPassw0rd'],
+      ['a password with quotes and a backslash', 'ACTUAL_PASSWORD', 'pa"ss\\wo\'rd9'],
+      ['a session token', 'ACTUAL_SESSION_TOKEN', 'tok-abcdef123'],
+      ['an encryption password', 'ACTUAL_ENCRYPTION_PASSWORD', 'enc"rypted'],
+    ])('takes out %s', (_name, variable, value) => {
+      process.env[variable] = value;
+      const text = printed(() => console.log(body({ secret: value, loginMethod: 'password' })));
+
+      expect(text).toContain('"secret": "***"');
+      expect(text).toContain('"loginMethod": "password"');
+    });
+
+    it('takes a token out of an Error object too', () => {
+      process.env.ACTUAL_SESSION_TOKEN = 'tok-abc\ndef123';
+      const text = printed(() =>
+        console.log(new TypeError('Headers.append: "tok-abc\ndef123" is an invalid header value.')),
+      );
+
+      expect(text).toContain('Headers.append: "***" is an invalid header value.');
+      expect(text).not.toContain('def123');
+    });
+  });
+
   it('leaves console.error alone', () => {
     const realError = console.error;
-    const restore = sendConsoleToStderr();
-    restores.push(restore);
+    sendConsoleToStderr();
 
     expect(console.error).toBe(realError);
   });
 
-  it('gives the console back, which is what --verify and --version need', () => {
-    const realLog = console.log;
-    const realInfo = console.info;
-    const realWarn = console.warn;
+  it('gives the streams back clean, which is what --verify prints through', () => {
+    const real = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+    const env = { ...process.env };
+    const printed: Record<string, string> = {};
+    const methods = ['log', 'info', 'warn', 'error'] as const;
+    for (const method of methods) {
+      console[method] = (...args: unknown[]) => {
+        printed[method] = format(...args);
+      };
+    }
+    try {
+      process.env.ACTUAL_PASSWORD = 'plainPassw0rd';
+      sendConsoleToStderr()();
+      for (const method of methods) console[method](`${method}: plainPassw0rd`);
+    } finally {
+      Object.assign(console, real);
+      process.env = env;
+    }
 
-    const restore = sendConsoleToStderr();
-    expect(console.log).not.toBe(realLog);
-    restore();
-
-    expect(console.log).toBe(realLog);
-    expect(console.info).toBe(realInfo);
-    expect(console.warn).toBe(realWarn);
+    expect(printed).toEqual({
+      log: 'log: ***',
+      info: 'info: ***',
+      warn: 'warn: ***',
+      error: 'error: ***',
+    });
   });
 });

@@ -12,9 +12,10 @@ import {
 import { packageVersion, actualApiVersion } from './utils/version.js';
 import { checkVersions, versionSentence } from './utils/server-version.js';
 import type { VersionCheck } from './utils/server-version.js';
+import { API_KEY_REFUSED, API_KEY_STOPPED_WORKING, isApiKey } from './utils/api-key.js';
 import { readEnv } from './utils/env.js';
 import { refreshBudgetDecimalPlaces, resetBudgetDecimalPlaces } from './utils/currency.js';
-import { withoutCredentials } from './utils/redact.js';
+import { redactSecrets, withoutCredentials } from './utils/redact.js';
 import { serverUrlProblem } from './utils/server-url.js';
 import { budgetsProblem } from './utils/budgets.js';
 
@@ -193,34 +194,6 @@ const ENGINE_MARKERS = [
 ] as const;
 
 type FailureKind = (typeof ENGINE_MARKERS)[number]['kind'];
-
-/**
- * Replace anything the user configured as a secret before quoting the engine.
- *
- * The line this quotes goes three places that are all wrong for a password:
- * the tool reply, which the model reads; stderr, which a host writes to a log
- * file; and the text the message asks the person to paste into a public issue.
- * The engine builds its own error strings and has pasted a URL with
- * credentials in it before now, so the quote is filtered rather than trusted.
- *
- * Only values actually configured are replaced, longest first so a token that
- * contains the password does not leave the tail behind. Short values are left
- * alone: a one or two character secret would match half the sentence, and
- * redacting the whole line would hide the thing it was quoted for.
- */
-function redactSecrets(line: string): string {
-  const secrets = [
-    process.env.ACTUAL_PASSWORD,
-    process.env.ACTUAL_SESSION_TOKEN,
-    process.env.ACTUAL_ENCRYPTION_PASSWORD,
-  ]
-    .filter((value): value is string => typeof value === 'string' && value.length >= 4)
-    .sort((a, b) => b.length - a.length);
-
-  let out = line;
-  for (const secret of secrets) out = out.split(secret).join('***');
-  return out;
-}
 
 /** Where the cached copy lives, which is what the reader has to delete. */
 function cacheHint(): string {
@@ -519,6 +492,23 @@ async function warnIfVersionsDiffer(): Promise<void> {
 const REAUTH_GAP_MS = 20 * 60_000;
 const REAUTH_MAX_PER_HOUR = 2;
 let reauthAt: number[] = [];
+
+/**
+ * Whether an API key has used the one re-entry that does not count (#325).
+ *
+ * Actual 26.12 drops the session of a key each time it opens a budget last
+ * uploaded a week or more ago (actualbudget/actual#10062), so with a copy
+ * that old the first loss is expected at every start. Counting it would leave
+ * one re-entry in the hour, twenty minutes away, for a loss that is not.
+ *
+ * It can be left out of the count because the limits above protect `/login`,
+ * and a key never goes there: `api.init` checks it with a GET to `/validate`
+ * and leaves no session row behind.
+ */
+let keyFirstReentryUsed = false;
+
+/** Set once the server refuses the key. The same key will not start working. */
+let keyRefused: Reauthentication | null = null;
 let reauthenticating: Promise<Reauthentication> | null = null;
 
 export type ReauthOutcome =
@@ -527,7 +517,7 @@ export type ReauthOutcome =
   | 'no-password'
   /** Too soon, or too many lately. */
   | 'waiting'
-  /** The server said the password is wrong. */
+  /** The server said the password is wrong, or no longer takes the API key. */
   | 'refused'
   | 'failed';
 
@@ -552,6 +542,8 @@ export interface Reauthentication {
 export function resetReauthClock(): void {
   reauthAt = [];
   reauthenticating = null;
+  keyFirstReentryUsed = false;
+  keyRefused = null;
 }
 
 /**
@@ -563,9 +555,12 @@ export function resetReauthClock(): void {
  * the sync that follows works. That also keeps this off an internal API that
  * can change between releases.
  *
- * Only with a password. With `ACTUAL_SESSION_TOKEN` there is nothing to sign
- * in with: the only thing that path offers is setting the token you already
- * have, and the one you have is the expired one.
+ * With a password or an API key. With a session token there is nothing to
+ * sign in with: the only thing that path offers is setting the token you
+ * already have, and the one you have is the expired one. A key is different
+ * (#325): it does not expire, and what was lost is the engine's copy of it,
+ * so setting the same key again works. If the server refuses it, that is
+ * final and it is not tried again.
  *
  * What a sign-in leaves on the server depends on the version, and both were
  * measured against a disposable server (#219):
@@ -596,11 +591,14 @@ export async function reauthenticate(): Promise<Reauthentication> {
   if (reauthenticating) return reauthenticating;
 
   const config = getConfig();
-  if (config.sessionToken || !config.password) return { outcome: 'no-password' };
+  const withKey = isApiKey(config.sessionToken);
+  if (!withKey && (config.sessionToken || !config.password)) return { outcome: 'no-password' };
+  if (withKey && keyRefused) return keyRefused;
 
   const now = Date.now();
+  const uncounted = withKey && !keyFirstReentryUsed;
   reauthAt = reauthAt.filter((at) => now - at < 60 * 60_000);
-  if (reauthAt.length >= REAUTH_MAX_PER_HOUR) {
+  if (!uncounted && reauthAt.length >= REAUTH_MAX_PER_HOUR) {
     // Both limits bind at once: the oldest attempt has to age out of the hour
     // *and* the gap since the last one has to pass.
     return {
@@ -608,12 +606,13 @@ export async function reauthenticate(): Promise<Reauthentication> {
       nextAttemptAt: Math.max(reauthAt[0] + 60 * 60_000, reauthAt[reauthAt.length - 1] + REAUTH_GAP_MS),
     };
   }
-  if (reauthAt.length > 0 && now - reauthAt[reauthAt.length - 1] < REAUTH_GAP_MS) {
+  if (!uncounted && reauthAt.length > 0 && now - reauthAt[reauthAt.length - 1] < REAUTH_GAP_MS) {
     return { outcome: 'waiting', nextAttemptAt: reauthAt[reauthAt.length - 1] + REAUTH_GAP_MS };
   }
 
-  reauthAt.push(now);
-  reauthenticating = (async () => {
+  if (uncounted) keyFirstReentryUsed = true;
+  else reauthAt.push(now);
+  reauthenticating = (async (): Promise<Reauthentication> => {
     try {
       await api.init({
         // The directory this process holds, not the configured one: #71 can
@@ -623,10 +622,18 @@ export async function reauthenticate(): Promise<Reauthentication> {
         // from being a second opinion that can disagree.
         dataDir: activeDataDir(),
         serverURL: config.serverURL,
-        password: config.password,
+        ...(withKey && config.sessionToken
+          ? { sessionToken: config.sessionToken }
+          : { password: config.password }),
       });
       return { outcome: 'signed-in' as const };
     } catch (error) {
+      // For a key this code is the server's own refusal. A server that cannot
+      // be reached arrives as `network-failure` and may be tried again.
+      if (withKey && errorCode(error) === 'token-expired') {
+        keyRefused = { outcome: 'refused', error };
+        return keyRefused;
+      }
       return {
         outcome: errorCode(error) === 'invalid-password' ? ('refused' as const) : ('failed' as const),
         error,
@@ -704,6 +711,7 @@ export async function ensureConnection(): Promise<void> {
       // token, and saying "check your password" sends the user somewhere that
       // has no password to check.
       if (code === 'token-expired' || message.includes('expired session token')) {
+        if (isApiKey(config.sessionToken)) throw new Error(API_KEY_REFUSED);
         throw new Error(
           'The Actual server rejected the session token in ACTUAL_SESSION_TOKEN. ' +
             'It may have expired, or it may never have been valid. Generate a new one ' +
@@ -721,6 +729,13 @@ export async function ensureConnection(): Promise<void> {
       }
 
       if (message.includes('invalid-password')) {
+        if (isApiKey(config.password)) {
+          throw new Error(
+            'Authentication failed: the Actual server refused the value in ACTUAL_PASSWORD, ' +
+              'which looks like an Actual API key. A key goes in ACTUAL_SESSION_TOKEN, with ' +
+              'ACTUAL_PASSWORD left empty.',
+          );
+        }
         throw new Error(
           'Authentication failed: wrong password. ' +
           'Check ACTUAL_PASSWORD in your configuration. ' +
@@ -783,6 +798,8 @@ export async function ensureConnection(): Promise<void> {
         (!message && !config.password); // API throws empty Error when sync fails without auth
 
       if (isAuthError) {
+        // An empty error says nothing about the key, so it is passed on.
+        if (isApiKey(config.sessionToken)) throw message ? new Error(API_KEY_STOPPED_WORKING) : error;
         if (!config.password) {
           throw new Error(
             'Could not authenticate with the Actual Budget server. ' +
@@ -799,6 +816,17 @@ export async function ensureConnection(): Promise<void> {
       }
 
       if (message.includes('not found')) {
+        // A key for other budgets gets the same answer as a wrong id: the
+        // server lists only the budgets the key was created for.
+        if (isApiKey(config.sessionToken)) {
+          throw new Error(
+            `Budget "${config.budgetId}" was not found with the API key in ` +
+              'ACTUAL_SESSION_TOKEN. Either it is not on the server, or the key has no access ' +
+              'to it: a key only reaches the budgets it was created for. Check the id against ' +
+              'the Sync ID in Actual under Settings > Show advanced settings, and which budget ' +
+              'the key belongs to.',
+          );
+        }
         throw new Error(
           `Budget "${config.budgetId}" not found on the server. ` +
           'Check ACTUAL_BUDGET_ID where you configured this server (MCP client config, or .env \n' +

@@ -42,7 +42,7 @@
         },
         {
           "name": "ACTUAL_SESSION_TOKEN",
-          "description": "Session token for servers behind OIDC, which have no password. Use instead of ACTUAL_PASSWORD; if both are set, the token wins",
+          "description": "Session token for servers behind OIDC, or an Actual API key (26.12+). Use instead of ACTUAL_PASSWORD; if both are set, this wins",
           "isRequired": false,
           "isSecret": true
         },
@@ -157,7 +157,7 @@
         },
         {
           "name": "ACTUAL_SESSION_TOKEN",
-          "description": "Session token for servers behind OIDC, which have no password. Use instead of ACTUAL_PASSWORD; if both are set, the token wins",
+          "description": "Session token for servers behind OIDC, or an Actual API key (26.12+). Use instead of ACTUAL_PASSWORD; if both are set, this wins",
           "isRequired": false,
           "isSecret": true
         },

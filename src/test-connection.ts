@@ -11,6 +11,7 @@ import * as api from '@actual-app/api';
 import { formatMoney } from './utils/money.js';
 import { describeError } from './utils/errors.js';
 import { withoutCredentials } from './utils/redact.js';
+import { cleanConsole } from './utils/console-to-stderr.js';
 import { serverUrlProblem } from './utils/server-url.js';
 import { pathToFileURL } from 'node:url';
 
@@ -143,5 +144,7 @@ export async function testConnection() {
 // Run when this file is the command, so a test can call the function
 // without the whole script running on import.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // This output is what gets pasted into an issue.
+  cleanConsole();
   testConnection();
 }

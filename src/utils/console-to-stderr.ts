@@ -1,3 +1,42 @@
+import { format } from 'node:util';
+import { redactSecrets, withoutCredentials } from './redact.js';
+
+/**
+ * The same arguments, or one clean line when a credential was in them.
+ *
+ * The engine prints the body of a request that failed, password included,
+ * and hands over `Error` objects whose message can quote a token. So what is
+ * checked is the text the console would print, whatever the arguments were.
+ */
+function clean(args: unknown[]): unknown[] {
+  const text = format(...args);
+  const cleaned = redactSecrets(withoutCredentials(text));
+  return cleaned === text ? args : [cleaned];
+}
+
+type Printer = (...args: unknown[]) => void;
+
+/**
+ * Print where the console normally does, with the credentials taken out.
+ *
+ * For a run whose output is read by a person, `--verify` and the connection
+ * test: that output is what gets pasted into an issue. `console.error` is
+ * included, since the terminal shows both streams together.
+ */
+export function cleanConsole(
+  original: Record<'log' | 'info' | 'warn' | 'error', Printer> = {
+    log: console.log,
+    info: console.info,
+    warn: console.warn,
+    error: console.error,
+  },
+): void {
+  console.log = (...args: unknown[]) => original.log(...clean(args));
+  console.info = (...args: unknown[]) => original.info(...clean(args));
+  console.warn = (...args: unknown[]) => original.warn(...clean(args));
+  console.error = (...args: unknown[]) => original.error(...clean(args));
+}
+
 /**
  * The engine's console, kept off stdout.
  *
@@ -17,24 +56,22 @@
  *
  * The restore is for `--verify`, which is a person at a terminal rather than
  * a client: there, what it prints is the output, and it belongs on stdout.
+ * It gives back the streams and keeps the cleaning.
  */
 export function sendConsoleToStderr(): () => void {
   const original = {
     log: console.log,
     info: console.info,
     warn: console.warn,
+    error: console.error,
   };
 
   // Through `console.error` rather than `process.stderr.write`, so that
   // formatting, inspection of objects and anything a host has installed on
   // the console are the engine's own and not reimplemented here.
-  console.log = (...args: unknown[]) => console.error(...args);
-  console.info = (...args: unknown[]) => console.error(...args);
-  console.warn = (...args: unknown[]) => console.error(...args);
+  console.log = (...args: unknown[]) => console.error(...clean(args));
+  console.info = (...args: unknown[]) => console.error(...clean(args));
+  console.warn = (...args: unknown[]) => console.error(...clean(args));
 
-  return () => {
-    console.log = original.log;
-    console.info = original.info;
-    console.warn = original.warn;
-  };
+  return () => cleanConsole(original);
 }
