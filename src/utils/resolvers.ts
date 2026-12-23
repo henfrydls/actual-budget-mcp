@@ -321,22 +321,25 @@ export async function resolveCategoryId(
 }
 
 /**
- * Find a payee id by exact name, or undefined when there is no such payee.
+ * The payee an id or an exact name stands for, or undefined when there is none.
  *
- * Transfer payees are excluded: Actual stores them with an empty name and a
- * `transfer_acct`, so a blank (or account-named) lookup would otherwise return
- * one and silently turn a plain transaction into a one-sided transfer.
+ * An ordinary payee wins over an account of the same name. When only an
+ * account matches, by its name or its id, its payee is returned: it has a
+ * `transfer_acct`, and the caller has to look at that, because putting it on a
+ * transaction makes a transfer (#341). A blank name matches nothing.
  */
-export async function resolvePayeeName(name: string): Promise<string | undefined> {
-  const lower = name.trim().toLowerCase();
-  if (lower === '') return undefined;
-
-  await ensureConnection();
-  const payees = await api.getPayees();
-  const match = payees.find(
-    (p) => !p.transfer_acct && p.name.toLowerCase() === lower,
+export function findPayeeIn<T extends { id: string; name: string; transfer_acct?: string | null }>(
+  payees: readonly T[],
+  nameOrId: string,
+): T | undefined {
+  const wanted = nameOrId.trim();
+  if (wanted === '') return undefined;
+  const named = (p: T) => p.name.trim().toLowerCase() === wanted.toLowerCase();
+  return (
+    payees.find((p) => p.id === wanted) ??
+    payees.find((p) => !p.transfer_acct && named(p)) ??
+    payees.find((p) => p.transfer_acct && (p.transfer_acct === wanted || named(p)))
   );
-  return match?.id;
 }
 
 export async function resolveCategoryGroupId(nameOrId: string): Promise<string> {

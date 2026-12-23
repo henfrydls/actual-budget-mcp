@@ -3,8 +3,9 @@ import { ensureConnection } from '../connection.js';
 import { describeError } from './errors.js';
 import { formatTable } from './formatters.js';
 import { keepsNoCategory } from './kept-category.js';
+import { clearedRefusal } from './kept-cleared.js';
 import { formatMoney } from './money.js';
-import { resolveCategoryId } from './resolvers.js';
+import { findPayeeIn, resolveCategoryId } from './resolvers.js';
 import { syncNow } from './sync-clock.js';
 import { updatePreservingChildAmount } from './transactions.js';
 import { findSavedRowsByMarker, type SavedRow } from './write-marker.js';
@@ -55,12 +56,7 @@ async function readChanges(input: UpdateManyInput): Promise<Change[]> {
   if (input.payee !== undefined) {
     const wanted = input.payee.trim();
     if (wanted === '') throw new Error(`Payee cannot be blank. ${NOTHING}`);
-    const payees = await api.getPayees();
-    const named = (p: { name: string }) => p.name.trim().toLowerCase() === wanted.toLowerCase();
-    const payee =
-      payees.find((p) => p.id === wanted) ??
-      payees.find((p) => !p.transfer_acct && named(p)) ??
-      payees.find(named);
+    const payee = findPayeeIn(await api.getPayees(), wanted);
     // Every row would become a transfer and get a matching row in the other
     // account. That is worth a look at each one.
     if (payee?.transfer_acct) {
@@ -143,14 +139,9 @@ function refusal(
       'would make Actual create one'
     );
   }
-  if (input.cleared !== undefined && row.cleared !== input.cleared) {
-    // Measured: Actual accepts it and leaves the row reconciled and not
-    // cleared, a state the app does not let anyone reach.
-    if (row.reconciled && !input.cleared) return 'is reconciled, so it has to stay cleared';
-    // Measured: the write goes through and the part keeps what the split has.
-    if (row.parentId !== null) {
-      return `is part of a split, which decides whether it is cleared. Pass ${row.parentId} instead`;
-    }
+  if (input.cleared !== undefined) {
+    const why = clearedRefusal(row, input.cleared);
+    if (why !== null) return why;
   }
   if (input.category !== undefined) {
     const none = keepsNoCategory(

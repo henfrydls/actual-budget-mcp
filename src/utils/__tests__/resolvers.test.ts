@@ -17,7 +17,7 @@ vi.mock('../../connection.js', () => ({
 }));
 
 import * as api from '@actual-app/api';
-import { resolveAccountId, resolveCategoryId, resolveCategoryGroupId, resolvePayeeId, resolvePayeeName } from '../resolvers.js';
+import { resolveAccountId, resolveCategoryId, resolveCategoryGroupId, resolvePayeeId, findPayeeIn } from '../resolvers.js';
 
 describe('resolveAccountId', () => {
   beforeEach(() => {
@@ -213,35 +213,27 @@ describe('resolvePayeeId', () => {
   });
 });
 
-describe('resolvePayeeName', () => {
-  beforeEach(() => {
-    vi.mocked(api.getPayees).mockResolvedValue([
-      { id: 'pay-1', name: 'Sirena' },
-      // Actual stores an account's transfer payee with an empty name.
-      { id: 'transfer-1', name: '', transfer_acct: 'acct-1' },
-    ] as any);
+describe('findPayeeIn', () => {
+  const shop = { id: 'pay-1', name: 'Sirena', transfer_acct: null };
+  const account = { id: 'tp-1', name: 'Savings', transfer_acct: 'acct-1' };
+  const unnamed = { id: 'tp-2', name: '', transfer_acct: 'acct-2' };
+  const payees = [unnamed, account, shop];
+
+  it('finds a payee by id, or by exact name in any case', () => {
+    expect(findPayeeIn(payees, 'pay-1')).toBe(shop);
+    expect(findPayeeIn(payees, ' sirena ')).toBe(shop);
+    expect(findPayeeIn(payees, 'Sire')).toBeUndefined();
   });
 
-  it('matches a payee by name, case-insensitively', async () => {
-    expect(await resolvePayeeName('sirena')).toBe('pay-1');
+  it('matches nothing with a blank name, not even an unnamed payee', () => {
+    expect(findPayeeIn(payees, '  ')).toBeUndefined();
   });
 
-  it('returns undefined for an unknown name', async () => {
-    expect(await resolvePayeeName('Nobody')).toBeUndefined();
-  });
-
-  it('never resolves a blank name to a transfer payee', async () => {
-    // A blank name matching a transfer payee would silently turn a plain
-    // transaction into a one-sided transfer.
-    expect(await resolvePayeeName('')).toBeUndefined();
-  });
-
-  it('ignores transfer payees when matching', async () => {
-    vi.mocked(api.getPayees).mockResolvedValue([
-      { id: 'transfer-2', name: 'Savings', transfer_acct: 'acct-2' },
-    ] as any);
-
-    expect(await resolvePayeeName('Savings')).toBeUndefined();
+  it('answers with the payee of an account only when no ordinary one matches (#341)', () => {
+    expect(findPayeeIn(payees, 'Savings')).toBe(account);
+    expect(findPayeeIn(payees, 'acct-1')).toBe(account);
+    const ordinary = { id: 'pay-2', name: 'Savings', transfer_acct: null };
+    expect(findPayeeIn([...payees, ordinary], 'Savings')).toBe(ordinary);
   });
 });
 
