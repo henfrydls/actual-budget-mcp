@@ -42,7 +42,7 @@ interface Change {
 
 const NOTHING = 'Nothing was updated.';
 
-const count = (n: number) => `${n} transaction${n === 1 ? '' : 's'}`;
+export const count = (n: number) => `${n} transaction${n === 1 ? '' : 's'}`;
 
 /**
  * Work out the change once, for all the rows.
@@ -251,42 +251,69 @@ async function write(
   already: number,
 ): Promise<UpdateManyOutcome> {
   const updates = Object.fromEntries(changes.map((c) => [c.key, c.value]));
+  return await writeRows(
+    pending.map((row) => ({ id: row.id, updates })),
+    {
+      before: async () => {
+        if (!('payee' in updates) || updates.payee !== undefined) return;
+        const name = changes.find((c) => c.key === 'payee')!.to;
+        updates.payee = await api.createPayee({ name });
+      },
+      summary: changes.map((c) => `  ${c.label} → ${c.to}`),
+      already,
+      again: 'The same call can be repeated: those that already have the change are left alone.',
+    },
+  );
+}
+
+/** The fields a list of transactions can be given. */
+export type RowUpdates = Record<string, unknown>;
+
+function hasUpdates(row: SavedRow | undefined, updates: RowUpdates): boolean {
+  if (!row) return false;
+  return Object.entries(updates).every(([key, value]) =>
+    key === 'notes' ? (row.notes ?? '') === (value ?? '') : row[key as keyof SavedRow] === value,
+  );
+}
+
+/**
+ * Write each row's change, read the rows back, and say which ones have it.
+ *
+ * Actual offers nothing to undo half of a list, so what the reply says comes
+ * from the budget and not from how far the loop got.
+ */
+export async function writeRows(
+  rows: Array<{ id: string; updates: RowUpdates }>,
+  options: { before?: () => Promise<void>; summary: string[]; already: number; again: string },
+): Promise<UpdateManyOutcome> {
+  const { summary, already } = options;
   let failure: unknown;
   try {
-    if ('payee' in updates && updates.payee === undefined) {
-      const name = changes.find((c) => c.key === 'payee')!.to;
-      updates.payee = await api.createPayee({ name });
-    }
-    for (const row of pending) await updatePreservingChildAmount(row.id, updates);
+    await options.before?.();
+    for (const row of rows) await updatePreservingChildAmount(row.id, row.updates);
     await syncNow();
   } catch (error) {
     failure = error;
   }
 
-  const summary = changes.map((c) => `  ${c.label} → ${c.to}`);
   const reason = failure === undefined ? '' : describeError(failure, { omitUncertainWriteCaution: true });
-  const after = await findSavedRowsByMarker(pending.map((row) => row.id));
+  const after = await findSavedRowsByMarker(rows.map((row) => row.id));
   if (after === null) {
     return {
       failed: failure !== undefined,
       lines:
         failure === undefined
-          ? [`Updated ${count(pending.length)}:`, ...summary]
+          ? [`Updated ${count(rows.length)}:`, ...summary]
           : [
               `The update failed, and the transactions could not be read back to see which of ` +
-                `the ${pending.length} have the change. Look at them with get_transactions ` +
+                `the ${rows.length} have the change. Look at them with get_transactions ` +
                 `before trying again. The error was: ${reason}`,
             ],
     };
   }
 
-  const has = (id: string) => {
-    const row = after.get(id);
-    if (!row) return false;
-    return changes.every((c) => (c.key === 'payee' ? row.payee === updates.payee : c.has(row)));
-  };
-  const done = pending.filter((row) => has(row.id));
-  const missed = pending.filter((row) => !has(row.id));
+  const done = rows.filter((row) => hasUpdates(after.get(row.id), row.updates));
+  const missed = rows.filter((row) => !done.includes(row));
   if (missed.length === 0) {
     return {
       failed: false,
@@ -303,14 +330,14 @@ async function write(
   return {
     failed: true,
     lines: [
-      `Only ${done.length} of ${pending.length} were updated.` +
+      `Only ${done.length} of ${rows.length} were updated.` +
         (reason === '' ? '' : ` The error was: ${reason}`),
       ...summary,
       'Updated:',
       ...(done.length > 0 ? done.map((row) => `  ${row.id}`) : ['  none']),
       'Not updated:',
       ...missed.map((row) => `  ${row.id}`),
-      'The same call can be repeated: those that already have the change are left alone.',
+      options.again,
     ],
   };
 }

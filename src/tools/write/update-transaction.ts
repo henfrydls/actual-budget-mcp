@@ -13,6 +13,7 @@ import { requireCategoryKept } from '../../utils/kept-category.js';
 import { clearedRefusal } from '../../utils/kept-cleared.js';
 import { findSavedRow } from '../../utils/write-marker.js';
 import { MAX_ROWS, updateManyTransactions } from '../../utils/update-many.js';
+import { applyRules } from '../../utils/apply-rules.js';
 
 export interface UpdateTransactionInput {
   transaction_id: string;
@@ -183,15 +184,50 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   return [`Transaction ${input.transaction_id} updated:`, ...changes.map((c) => `  ${c}`)];
 }
 
-/** What the tool takes: one id, or a list that gets the same change. */
+/** What the tool takes: one id, a list that gets the same change, or rules to apply. */
 interface ToolInput extends Omit<UpdateTransactionInput, 'transaction_id'> {
   transaction_id?: string;
   transaction_ids?: string[];
   confirm?: boolean;
+  apply_rules?: string;
+  account?: string;
+  start_date?: string;
+  end_date?: string;
+  preview_code?: string;
+}
+
+async function runRules(input: ToolInput): Promise<{ lines: string[]; failed: boolean }> {
+  const { apply_rules, transaction_ids, account, start_date, end_date, confirm, preview_code } =
+    input;
+  const own = ['transaction_id', 'amount', 'payee', 'category', 'date', 'notes', 'cleared'] as const;
+  const extra = own.filter((name) => input[name] !== undefined);
+  if (extra.length > 0) {
+    throw new Error(
+      `apply_rules takes its values from the rules, so it does not go with ${extra.join(', ')}. ` +
+        'Choose the transactions with transaction_ids, or with account, start_date and end_date. ' +
+        'Nothing was updated.',
+    );
+  }
+  return await applyRules({
+    rules: apply_rules!,
+    transaction_ids,
+    account,
+    start_date,
+    end_date,
+    confirm,
+    preview_code,
+  });
 }
 
 async function updateOneOrMany(input: ToolInput): Promise<{ lines: string[]; failed: boolean }> {
-  const { transaction_id, transaction_ids, confirm, amount, date, ...fields } = input;
+  if (input.apply_rules !== undefined) return await runRules(input);
+  const { apply_rules, account, start_date, end_date, preview_code, ...rest } = input;
+  if ([account, start_date, end_date, preview_code].some((value) => value !== undefined)) {
+    throw new Error(
+      'account, start_date, end_date and preview_code only go with apply_rules. Nothing was updated.',
+    );
+  }
+  const { transaction_id, transaction_ids, confirm, amount, date, ...fields } = rest;
   const listed = transaction_ids !== undefined && transaction_ids.length > 0;
   if ((transaction_id !== undefined) === listed) {
     throw new Error(
@@ -216,7 +252,8 @@ export function registerUpdateTransaction(server: Registrar): void {
   server.tool(
     'update_transaction',
     'Update fields of an existing transaction. Only the fields you provide will be changed. ' +
-      `To make the same change to up to ${MAX_ROWS}, pass transaction_ids instead: the first call shows what would change, and confirm: true applies it.`,
+      `To make the same change to up to ${MAX_ROWS}, pass transaction_ids instead: the first call shows what would change, and confirm: true applies it. ` +
+      'To run saved rules on transactions already there, pass apply_rules.',
     {
       transaction_id: z.string().optional().describe('Transaction ID'),
       transaction_ids: z
@@ -239,7 +276,23 @@ export function registerUpdateTransaction(server: Registrar): void {
         .describe('New date (YYYY-MM-DD or "today", "yesterday")'),
       notes: z.string().optional().describe('New notes'),
       cleared: z.boolean().optional().describe('Whether the transaction is cleared'),
-      confirm: z.boolean().optional().describe('With transaction_ids: apply what was previewed'),
+      apply_rules: z
+        .string()
+        .optional()
+        .describe(
+          'A rule ID, or "all". Not with a new value for any field. Takes transaction_ids, or account and/or a date range',
+        ),
+      account: z.string().optional().describe('With apply_rules: account name or ID'),
+      start_date: z.string().optional().describe('With apply_rules: first date'),
+      end_date: z.string().optional().describe('With apply_rules: last date. Needs start_date'),
+      confirm: z
+        .boolean()
+        .optional()
+        .describe('With transaction_ids or apply_rules: apply what was previewed'),
+      preview_code: z
+        .string()
+        .optional()
+        .describe('With apply_rules and confirm: the code the preview gave'),
     },
     { title: 'Edit transaction', readOnlyHint: false, idempotentHint: true },
     async (input) =>

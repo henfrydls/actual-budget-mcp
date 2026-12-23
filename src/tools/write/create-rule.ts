@@ -548,7 +548,7 @@ export function registerCreateRule(server: Registrar): void {
   server.tool(
     'create_rule',
     'Create a rule with one condition and one action, and return it with its id. It applies to transactions added or imported from now on, ' +
-      'not to those already there. The same rule is saved again if it exists, so look in get_rules first.',
+      'not to those already there (update_transaction with apply_rules does those). The same rule is saved again if it exists, so look in get_rules first.',
     {
       condition_field: z
         .string()
