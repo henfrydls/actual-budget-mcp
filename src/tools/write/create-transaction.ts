@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -665,7 +665,7 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   return lines;
 }
 
-export function registerCreateTransaction(server: McpServer): void {
+export function registerCreateTransaction(server: Registrar): void {
   server.tool(
     'create_transaction',
     'Add a new transaction to an account. Use negative amounts for expenses, positive for income. ' +

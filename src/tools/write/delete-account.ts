@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -102,7 +102,7 @@ export async function deleteAccountGuarded(
   };
 }
 
-export function registerDeleteAccount(server: McpServer): void {
+export function registerDeleteAccount(server: Registrar): void {
   server.tool(
     'delete_account',
     'Delete an account and its entire transaction history. Destructive and irreversible: ' +

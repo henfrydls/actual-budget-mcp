@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -150,7 +150,7 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   return [`Transaction ${input.transaction_id} updated:`, ...changes.map((c) => `  ${c}`)];
 }
 
-export function registerUpdateTransaction(server: McpServer): void {
+export function registerUpdateTransaction(server: Registrar): void {
   server.tool(
     'update_transaction',
     'Update fields of an existing transaction. Only the fields you provide will be changed.',

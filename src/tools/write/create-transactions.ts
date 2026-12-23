@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -1135,7 +1135,7 @@ function describeRuleChanges(
   ];
 }
 
-export function registerCreateTransactions(server: McpServer): void {
+export function registerCreateTransactions(server: Registrar): void {
   server.tool(
     'create_transactions',
     'Create several transactions in one call. This is the way to record more than one: ' +

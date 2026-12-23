@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -10,7 +10,7 @@ import type { BudgetMonth, BudgetMonthGroup, BudgetMonthCategory } from '../../t
 import { describeError } from '../../utils/errors.js';
 import { budgetMonthOrMissing } from '../../utils/budget-month.js';
 
-export function registerGetCategoryBalance(server: McpServer): void {
+export function registerGetCategoryBalance(server: Registrar): void {
   server.tool(
     'get_category_balance',
     'Get the balance and spending history for a specific category across a window of months, ending in the month you name or this month.',

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -91,7 +91,7 @@ export async function deleteCategoryGroupGuarded(
   };
 }
 
-export function registerDeleteCategoryGroup(server: McpServer): void {
+export function registerDeleteCategoryGroup(server: Registrar): void {
   server.tool(
     'delete_category_group',
     'Delete a category group and every category in it. Destructive and irreversible: the ' +

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -57,7 +57,7 @@ export async function createNewAccount(input: CreateAccountInput): Promise<strin
   return lines;
 }
 
-export function registerCreateAccount(server: McpServer): void {
+export function registerCreateAccount(server: Registrar): void {
   server.tool(
     'create_account',
     'Create a new budget account (on-budget or off-budget). Returns the new account ID ' +

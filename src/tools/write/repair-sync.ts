@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import * as api from '@actual-app/api';
 import { ensureConnection, getConfig, getInternal } from '../../connection.js';
 import { probeServer } from '../../utils/server-probe.js';
@@ -132,7 +132,7 @@ export async function repairSyncState(): Promise<string[]> {
   ];
 }
 
-export function registerRepairSync(server: McpServer): void {
+export function registerRepairSync(server: Registrar): void {
   server.tool(
     'repair_sync',
     "Repair the budget's sync state when operations fail with an out-of-sync error. " +

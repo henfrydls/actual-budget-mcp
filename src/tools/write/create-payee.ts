@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -6,7 +6,7 @@ import { describeError } from '../../utils/errors.js';
 import { syncNow } from '../../utils/sync-clock.js';
 import { requireName } from '../../utils/names.js';
 
-export function registerCreatePayee(server: McpServer): void {
+export function registerCreatePayee(server: Registrar): void {
   server.tool(
     'create_payee',
     'Create a new payee.',

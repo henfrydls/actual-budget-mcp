@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -34,7 +34,7 @@ import { readWindow, budgetMonthOrMissing } from '../../utils/budget-month.js';
  * for twenty-four months, so the description says it is a default and nothing
  * more.
  */
-export function registerCategoryTrends(server: McpServer): void {
+export function registerCategoryTrends(server: Registrar): void {
   server.tool(
     'category_trends',
     'Show spending trends for a category across a window of months, ending in the month you name or this month. Identifies increasing/decreasing patterns.',

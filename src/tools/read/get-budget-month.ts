@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -10,7 +10,7 @@ import { describeError } from '../../utils/errors.js';
 import { findSpendingDivergences, describeDivergences } from '../../utils/budget-crosscheck.js';
 import { isIncome, totalsWithMisfiledIncome } from '../../utils/income.js';
 
-export function registerGetBudgetMonth(server: McpServer): void {
+export function registerGetBudgetMonth(server: Registrar): void {
   server.tool(
     'get_budget_month',
     'Get the budget for a specific month showing all category groups, their categories with budgeted amounts, actual spending, and remaining balance. Also shows the to-be-budgeted amount.',

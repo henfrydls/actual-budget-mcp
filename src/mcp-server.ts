@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { registerAllTools } from './tools/index.js';
 import { registerAllPrompts } from './prompts.js';
 import { registerAllResources } from './resources.js';
@@ -6,6 +6,23 @@ import { serverInstructions } from './utils/instructions.js';
 import { isReadOnly } from './utils/mode.js';
 import { packageVersion } from './utils/version.js';
 import { startedByPool } from './workers/worker-env.js';
+
+/**
+ * Say that the lists never change, about the lists this server has.
+ *
+ * What is registered at start is what there is. The SDK says the opposite
+ * unless it is told, and a client that believes it keeps a stream open to
+ * hear about a change: measured, Claude Code did. Told this, the SDK ends
+ * such a stream as soon as it has answered.
+ */
+function listsNeverChange(server: McpServer): void {
+  const { tools, prompts, resources } = server.server.getCapabilities();
+  server.server.registerCapabilities({
+    ...(tools && { tools: { listChanged: false } }),
+    ...(prompts && { prompts: { listChanged: false } }),
+    ...(resources && { resources: { listChanged: false } }),
+  });
+}
 
 /**
  * One configured MCP server, built the same way wherever it is used (#228).
@@ -48,6 +65,7 @@ export function createMcpServer(
   // between these two lines.
   registerAllPrompts(server);
   registerAllResources(server);
+  listsNeverChange(server);
 
   return server;
 }

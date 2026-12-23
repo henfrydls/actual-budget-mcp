@@ -5,8 +5,11 @@ import 'dotenv/config';
 // `globalThis.fetch` when it loads, so a wrapper installed later is never
 // seen. Gives every SDK request a deadline it otherwise does not have (#99).
 import './utils/http-timeout.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import type { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { startedByPool } from './workers/worker-env.js';
 import { createMcpServer } from './mcp-server.js';
+import { serveOverStdio } from './stdio.js';
 import { isReadOnly } from './utils/mode.js';
 import { chosenToolset, unrecognisedToolset } from './utils/toolset.js';
 import {
@@ -20,7 +23,6 @@ import {
 import { startHttpServer } from './http.js';
 import { WorkerPool } from './workers/pool.js';
 import { reportToPool } from './workers/report.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { usePool } from './workers/current.js';
 import { servesManyBudgets } from './utils/budgets.js';
 import { encryptionPasswordsProblem } from './workers/worker-env.js';
@@ -246,20 +248,30 @@ if (http?.config !== undefined) {
         ? ' and nothing writes: set ACTUAL_HTTP_WRITE_TOKEN for a write path'
         : `, ${WRITE_PATH} writes`),
   );
-} else {
-  const transport = new StdioServerTransport();
+} else if (startedByPool()) {
+  // A worker talks only to its own pool, which opens with `initialize`, and
+  // it needs the server at hand to report its budget's name.
   stdioServer = createMcpServer();
-  await stdioServer.connect(transport);
+  await stdioServer.connect(new StdioServerTransport());
+} else {
+  serveOverStdio(() => void openBudget());
 }
 
-// Validate connection eagerly on startup so config errors surface immediately
-// instead of silently failing on the first tool call.
-//
-// Not when there is a pool: this process opens no budget then, and opening
-// one here would take a lock and a session for a budget a worker is about to
-// open properly (#229). The workers validate the same configuration, each on
-// its first call, and say so with the same words.
-if (pool === undefined) {
+// Over stdio the budget is opened when the client starts using the server;
+// everywhere else, now.
+if (overHttp || startedByPool()) await openBudget();
+
+/**
+ * Validate the connection before the first tool call, so configuration
+ * errors surface at once instead of on that call.
+ *
+ * Not when there is a pool: this process opens no budget then, and opening
+ * one here would take a lock and a session for a budget a worker is about to
+ * open properly (#229). The workers validate the same configuration, each on
+ * its first call, and say so with the same words.
+ */
+async function openBudget(): Promise<void> {
+  if (pool !== undefined) return;
   try {
     await ensureConnection();
     // With the budget open, a worker tells the pool its name. Anywhere else
@@ -271,4 +283,3 @@ if (pool === undefined) {
     // on the first tool call via ensureConnection's error propagation
   }
 }
-

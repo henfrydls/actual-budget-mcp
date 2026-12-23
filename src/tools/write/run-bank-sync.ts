@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -13,7 +13,7 @@ import {
   syncEachAccount,
 } from '../../utils/bank-sync-report.js';
 
-export function registerRunBankSync(server: McpServer): void {
+export function registerRunBankSync(server: Registrar): void {
   server.tool(
     'run_bank_sync',
     'Sync bank transactions from linked accounts (GoCardless/SimpleFIN). Syncs a specific account, or all linked accounts if none is specified; then it keeps going past an account that fails and reports each account, with the provider error for the ones that failed.',

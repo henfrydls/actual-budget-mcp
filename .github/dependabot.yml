@@ -38,7 +38,10 @@ updates:
     # how a config like this gets switched off.
     allow:
       - dependency-name: "@actual-app/api"
-      - dependency-name: "@modelcontextprotocol/sdk"
+      - dependency-name: "@modelcontextprotocol/server"
+      - dependency-name: "@modelcontextprotocol/client"
+      - dependency-name: "@modelcontextprotocol/node"
+      - dependency-name: "@modelcontextprotocol/express"
     # Separately, because they are read for different reasons. A new Actual is
     # about what a user's budget needs; a new MCP SDK moved the audit gate
     # under this repository once already, between one day and the next.

@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -51,7 +51,7 @@ import { syncNow } from '../../utils/sync-clock.js';
  * result. So a closed account cannot be renamed here, and cannot be confirmed
  * if it were.
  */
-export function registerUpdateAccount(server: McpServer): void {
+export function registerUpdateAccount(server: Registrar): void {
   server.tool(
     'update_account',
     'Rename an account. Transactions, balance and budget status are untouched.',

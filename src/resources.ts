@@ -1,4 +1,5 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
+import { sdkRegistrar, type Registrar } from './utils/registrar.js';
 import * as api from '@actual-app/api';
 import { ensureConnection } from './connection.js';
 import {
@@ -33,7 +34,7 @@ async function described<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerAllResources(rawServer: McpServer): void {
+export function registerAllResources(rawServer: McpServer | Registrar): void {
   // Not when this server serves more than one budget (#229). A resource is
   // a URI and nothing else: `actual://accounts` does not say which budget
   // its accounts are in, and there is no argument to put one in. Registered
@@ -51,7 +52,7 @@ export function registerAllResources(rawServer: McpServer): void {
   // And through the in-flight counter, outside it: a resource read is work
   // this server is in the middle of, and one that arrives while it is
   // leaving must not reach a budget being closed (#219).
-  const server = withInFlight(withReadSync(rawServer));
+  const server = withInFlight(withReadSync(sdkRegistrar(rawServer)));
 
   server.resource(
     'accounts',

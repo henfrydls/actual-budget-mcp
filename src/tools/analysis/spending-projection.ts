@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -9,7 +9,7 @@ import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
 import { isIncome } from '../../utils/income.js';
 
-export function registerSpendingProjection(server: McpServer): void {
+export function registerSpendingProjection(server: Registrar): void {
   server.tool(
     'spending_projection',
     'Project end-of-month spending for each category based on the current daily spending rate. Warns about categories likely to exceed budget.',

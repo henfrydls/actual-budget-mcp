@@ -1,4 +1,5 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
+import { sdkRegistrar, type Registrar } from './utils/registrar.js';
 import { z } from 'zod';
 import { offeredTools } from './tools/index.js';
 
@@ -28,9 +29,10 @@ const NEEDS: Record<string, string[]> = {
  * the entry point registers the tools first. A test pins that order.
  */
 export function registerAllPrompts(
-  server: McpServer,
+  rawServer: McpServer | Registrar,
   offered: ReadonlySet<string> = offeredTools(),
 ): void {
+  const server = sdkRegistrar(rawServer);
   const has = (prompt: string) => (NEEDS[prompt] ?? []).every((tool) => offered.has(tool));
 
   if (has('monthly-review')) server.prompt(

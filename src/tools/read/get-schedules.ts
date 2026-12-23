@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { sectionHeader } from '../../utils/formatters.js';
@@ -125,7 +125,7 @@ function everyOf(row: ScheduleRow): string | undefined {
   return describeRecurrence(date) ?? JSON.stringify(date);
 }
 
-export function registerGetSchedules(server: McpServer): void {
+export function registerGetSchedules(server: Registrar): void {
   server.tool(
     'get_schedules',
     "List the budget's schedules: what is due next, how much, from which account, and " +

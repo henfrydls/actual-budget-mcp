@@ -9,7 +9,8 @@ vi.mock('../../../connection.js', () => ({
   ensureConnection: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { sdkRegistrar } from '../../../utils/registrar.js';
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { updateTransactionFields } from '../../write/update-transaction.js';
 import { registerRecategorizeTransaction } from '../../write/recategorize-transaction.js';
@@ -30,7 +31,7 @@ function recategorize(): (input: { transaction_id: string; category: string }) =
       handler = args[args.length - 1] as typeof handler;
     },
   } as unknown as McpServer;
-  registerRecategorizeTransaction(server);
+  registerRecategorizeTransaction(sdkRegistrar(server));
   return handler as never;
 }
 

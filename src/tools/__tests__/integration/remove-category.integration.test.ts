@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
+import { Client } from '@modelcontextprotocol/client';
 
 vi.mock('@actual-app/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@actual-app/api')>();
@@ -12,9 +11,9 @@ vi.mock('../../../connection.js', () => ({
   ensureConnection: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { sdkRegistrar } from '../../../utils/registrar.js';
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { registerUpdateTransaction } from '../../write/update-transaction.js';
-import { withSchemaHint } from '../../../utils/schema-hint.js';
 
 const skip = process.env.SKIP_ACTUAL_INTEGRATION === '1';
 const DATE = '2026-06-05';
@@ -36,7 +35,7 @@ describe.skipIf(skip)('update_transaction with category: null (#305)', () => {
   beforeAll(async () => {
     await initTestEngine();
     const server = new McpServer({ name: 'test', version: '0.0.0' });
-    registerUpdateTransaction(withSchemaHint(server));
+    registerUpdateTransaction(sdkRegistrar(server));
     client = new Client({ name: 'test', version: '0.0.0' });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a), client.connect(b)]);

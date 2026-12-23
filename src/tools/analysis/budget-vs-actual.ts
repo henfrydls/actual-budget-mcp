@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -9,7 +9,7 @@ import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
 import { isIncome } from '../../utils/income.js';
 
-export function registerBudgetVsActual(server: McpServer): void {
+export function registerBudgetVsActual(server: Registrar): void {
   server.tool(
     'budget_vs_actual',
     'Compare budgeted amounts versus actual spending for each category in a given month. Highlights over-budget and under-budget categories.',

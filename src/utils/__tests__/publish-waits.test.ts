@@ -175,7 +175,9 @@ describe.skipIf(process.platform === 'win32')('what the release does while it wa
     expect(npm.status).toBe(1);
     expect(npm.out).toContain('npm is still not serving');
     expect(npm.sleeps.filter((s) => s === 30)).toHaveLength(19);
-  });
+    // Forty tries are a few hundred processes, which a busy machine does not
+    // start in the default five seconds (#321).
+  }, 30_000);
 
   it('stops without waiting when waiting cannot help', () => {
     const refused = run({ publish: [{ out: 'error: 401 unauthorized', status: 1 }] });

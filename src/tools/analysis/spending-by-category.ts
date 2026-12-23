@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -9,7 +9,7 @@ import { describeError } from '../../utils/errors.js';
 import { isIncome } from '../../utils/income.js';
 import { sumTransactionsInRange } from '../../utils/budget-crosscheck.js';
 
-export function registerSpendingByCategory(server: McpServer): void {
+export function registerSpendingByCategory(server: Registrar): void {
   server.tool(
     'spending_by_category',
     'Break down spending by category for a date range. Shows each category\'s total spending and percentage of total.',

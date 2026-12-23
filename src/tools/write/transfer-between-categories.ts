@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection, getInternal } from '../../connection.js';
@@ -242,7 +242,7 @@ function snapshot(budget: BudgetMonth, id: string): Snapshot | undefined {
   return undefined;
 }
 
-export function registerTransferBetweenCategories(server: McpServer): void {
+export function registerTransferBetweenCategories(server: Registrar): void {
   server.tool(
     'transfer_between_categories',
     'Move budgeted money between categories, or between a category and the money that is not budgeted yet, for a month. Creates no transaction.',

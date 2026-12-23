@@ -17,7 +17,7 @@ vi.mock('../connection.js', () => ({
   getInternal: vi.fn(),
 }));
 
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { startHttpServer } from '../http.js';
 import { MIN_TOKEN_LENGTH } from '../utils/http-auth.js';
 
@@ -371,7 +371,7 @@ describe('the HTTP server (#228)', () => {
     // that ends any other way than by being answered has to release them
     // too. Per-session state that only an explicit close cleared is one of
     // the bugs this design is written against.
-    const closed = vi.spyOn(StreamableHTTPServerTransport.prototype, 'close');
+    const closed = vi.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
     try {
       await call('/mcp', INITIALIZE, { token: READ_TOKEN });
       await vi.waitFor(() => expect(closed).toHaveBeenCalled());

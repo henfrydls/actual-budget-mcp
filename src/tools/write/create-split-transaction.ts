@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
@@ -156,7 +156,7 @@ export async function createSplitTransaction(
   return lines;
 }
 
-export function registerCreateSplitTransaction(server: McpServer): void {
+export function registerCreateSplitTransaction(server: Registrar): void {
   server.tool(
     'create_split_transaction',
     'Add a split transaction: one bank-facing total spread across multiple categories. The split amounts must sum to the total.',
