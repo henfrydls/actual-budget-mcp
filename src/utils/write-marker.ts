@@ -135,6 +135,8 @@ export interface SavedRow {
   payeeTransferAccount: string | null;
   notes: string | null;
   cleared: boolean;
+  /** Part of a reconciliation that was closed. Actual locks these in the app. */
+  reconciled: boolean;
   category: string | null;
   categoryName: string | null;
   /** True when a rule turned this into a split; the parts carry its category and payee. */
@@ -172,6 +174,7 @@ async function readSavedRows(
           'payee.transfer_acct',
           'notes',
           'cleared',
+          'reconciled',
           'category',
           'category.name',
           'is_parent',
@@ -199,6 +202,7 @@ async function readSavedRows(
         payeeTransferAccount: text('payee.transfer_acct'),
         notes: text('notes'),
         cleared: row.cleared === true,
+        reconciled: row.reconciled === true,
         category: text('category'),
         categoryName: text('category.name'),
         isParent: row.is_parent === true,

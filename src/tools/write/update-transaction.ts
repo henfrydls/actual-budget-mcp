@@ -10,6 +10,7 @@ import { describeError } from '../../utils/errors.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 import { requireCategoryKept } from '../../utils/kept-category.js';
+import { MAX_ROWS, updateManyTransactions } from '../../utils/update-many.js';
 
 export interface UpdateTransactionInput {
   transaction_id: string;
@@ -121,12 +122,46 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   return [`Transaction ${input.transaction_id} updated:`, ...changes.map((c) => `  ${c}`)];
 }
 
+/** What the tool takes: one id, or a list that gets the same change. */
+interface ToolInput extends Omit<UpdateTransactionInput, 'transaction_id'> {
+  transaction_id?: string;
+  transaction_ids?: string[];
+  confirm?: boolean;
+}
+
+async function updateOneOrMany(input: ToolInput): Promise<{ lines: string[]; failed: boolean }> {
+  const { transaction_id, transaction_ids, confirm, amount, date, ...fields } = input;
+  const listed = transaction_ids !== undefined && transaction_ids.length > 0;
+  if ((transaction_id !== undefined) === listed) {
+    throw new Error(
+      'Pass either transaction_id or transaction_ids' +
+        `${listed ? ', not both' : ''}. Nothing was updated.`,
+    );
+  }
+  if (transaction_id !== undefined) {
+    const lines = await updateTransactionFields({ transaction_id, amount, date, ...fields });
+    return { lines, failed: false };
+  }
+  if (amount !== undefined || date !== undefined) {
+    throw new Error(
+      'amount and date are only changed one transaction at a time, with transaction_id. ' +
+        'Nothing was updated.',
+    );
+  }
+  return await updateManyTransactions({ transaction_ids: transaction_ids!, confirm, ...fields });
+}
+
 export function registerUpdateTransaction(server: Registrar): void {
   server.tool(
     'update_transaction',
-    'Update fields of an existing transaction. Only the fields you provide will be changed.',
+    'Update fields of an existing transaction. Only the fields you provide will be changed. ' +
+      `To make the same change to up to ${MAX_ROWS}, pass transaction_ids instead: the first call shows what would change, and confirm: true applies it.`,
     {
-      transaction_id: z.string().describe('Transaction ID'),
+      transaction_id: z.string().optional().describe('Transaction ID'),
+      transaction_ids: z
+        .array(z.string())
+        .optional()
+        .describe('Several transaction IDs, in place of transaction_id. Not with amount or date.'),
       amount: z
         .number()
         .optional()
@@ -143,6 +178,7 @@ export function registerUpdateTransaction(server: Registrar): void {
         .describe('New date (YYYY-MM-DD or "today", "yesterday")'),
       notes: z.string().optional().describe('New notes'),
       cleared: z.boolean().optional().describe('Whether the transaction is cleared'),
+      confirm: z.boolean().optional().describe('With transaction_ids: apply what was previewed'),
     },
     { title: 'Edit transaction', readOnlyHint: false, idempotentHint: true },
     async (input) =>
@@ -151,8 +187,11 @@ export function registerUpdateTransaction(server: Registrar): void {
       // done (#111).
       queueTransactionWrite(async () => {
       try {
-        const lines = await updateTransactionFields(input);
-        return { content: [{ type: 'text', text: lines.join('\n') }] };
+        const { lines, failed } = await updateOneOrMany(input);
+        return {
+          content: [{ type: 'text', text: lines.join('\n') }],
+          ...(failed ? { isError: true } : {}),
+        };
       } catch (error) {
         const message = describeError(error);
         return {
