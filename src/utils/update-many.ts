@@ -143,6 +143,15 @@ function refusal(
       'would make Actual create one'
     );
   }
+  if (input.cleared !== undefined && row.cleared !== input.cleared) {
+    // Measured: Actual accepts it and leaves the row reconciled and not
+    // cleared, a state the app does not let anyone reach.
+    if (row.reconciled && !input.cleared) return 'is reconciled, so it has to stay cleared';
+    // Measured: the write goes through and the part keeps what the split has.
+    if (row.parentId !== null) {
+      return `is part of a split, which decides whether it is cleared. Pass ${row.parentId} instead`;
+    }
+  }
   if (input.category !== undefined) {
     const none = keepsNoCategory(
       row,
@@ -176,6 +185,7 @@ function preview(rows: SavedRow[], pending: SavedRow[], changes: Change[]): stri
     ['left', 'left', 'left', 'right', ...changes.map(() => 'left' as const)],
   );
   const already = rows.length - pending.length;
+  const reconciled = pending.filter((row) => row.reconciled).length;
   const creates = changes.find((c) => c.key === 'payee' && c.value === undefined);
   return [
     `Nothing was updated yet. This would change ${count(pending.length)}` +
@@ -184,6 +194,9 @@ function preview(rows: SavedRow[], pending: SavedRow[], changes: Change[]): stri
     table,
     '',
     ...(creates ? [`There is no payee called "${creates.to}", so it would be created.`, ''] : []),
+    ...(reconciled > 0
+      ? [`${reconciled} of the ones that would change ${reconciled === 1 ? 'is' : 'are'} reconciled.`, '']
+      : []),
     'To apply it, call again with the same arguments and confirm: true. To leave a ' +
       'transaction out, take its id off the list.',
   ].join('\n');

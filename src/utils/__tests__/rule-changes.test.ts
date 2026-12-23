@@ -21,6 +21,7 @@ function savedRow(overrides: Partial<SavedRow> = {}): SavedRow {
     payeeName: 'Cinema',
     notes: 'hola',
     cleared: false,
+    reconciled: false,
     payeeTransferAccount: null,
     parentId: null,
     category: null,

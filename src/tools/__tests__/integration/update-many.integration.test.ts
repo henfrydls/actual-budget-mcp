@@ -208,6 +208,55 @@ describe.skipIf(skip)('update_transaction with transaction_ids', () => {
     );
   }, 60_000);
 
+  it('keeps a reconciled transaction cleared, and says so when it changes another field', async () => {
+    const [open] = await purchases(1);
+    await add([
+      { date: '2026-02-01', amount: -500, payee_name: 'Shop', cleared: true, reconciled: true },
+    ]);
+    const before = await rows();
+    const closed = before[1].id;
+
+    const refused = await update({ transaction_ids: [open, closed], cleared: false, confirm: true });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain(`${closed} is reconciled, so it has to stay cleared`);
+    expect(refused.text).not.toContain(open);
+    expect(await rows()).toEqual(before);
+
+    const shown = await update({ transaction_ids: [open, closed], category: 'Food' });
+    expect(shown.isError).toBe(false);
+    expect(shown.text).toContain('1 of the ones that would change is reconciled.');
+    await update({ transaction_ids: [open, closed], category: 'Food', confirm: true });
+    expect(await rows()).toEqual(before.map((row) => ({ ...row, category: food })));
+
+    const none = await update({ transaction_ids: [open], notes: 'x' });
+    expect(none.text).not.toContain('reconciled');
+  }, 60_000);
+
+  it('takes cleared on a split and not on one of its parts', async () => {
+    await add([
+      {
+        date: '2026-02-02',
+        amount: -1000,
+        payee_name: 'Mall',
+        cleared: true,
+        subtransactions: [{ amount: -400 }, { amount: -600 }],
+      },
+    ]);
+    const [split] = await rows();
+
+    const part = await update({
+      transaction_ids: [split.subtransactions![0].id],
+      cleared: false,
+      confirm: true,
+    });
+    expect(part.isError).toBe(true);
+    expect(part.text).toContain(`Pass ${split.id} instead`);
+
+    await update({ transaction_ids: [split.id], cleared: false, confirm: true });
+    const [after] = await rows();
+    expect([after, ...after.subtransactions!].map((row) => row.cleared)).toEqual([false, false, false]);
+  }, 60_000);
+
   it('does not change the payee of a transfer, nor make transfers of a list', async () => {
     const ids = await purchases(2);
     await add([{ date: '2026-02-01', amount: -500, payee: await payeeOf(savings) }]);
