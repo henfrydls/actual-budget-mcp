@@ -48,6 +48,7 @@ const NOT_QUEUED = new Map([
   ['create-payee.ts', 'payees only'],
   ['create-rule.ts', 'rules only, applied later'],
   ['delete-rule.ts', 'rules only'],
+  ['update-rule.ts', 'writes a rule, and has a queue of its own'],
   ['update-account.ts', 'renames an account; measured not to touch its rows (#87)'],
   ['update-category.ts', 'category fields only'],
   ['update-category-group.ts', 'group fields only'],

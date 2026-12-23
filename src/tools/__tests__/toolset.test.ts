@@ -56,6 +56,7 @@ const NOT_IN_CHAT = new Map([
   ['repair_sync', 'repair'],
   ['get_rules', 'rules are set up once, not discussed'],
   ['create_rule', 'rules; the largest description in the list'],
+  ['update_rule', 'rules'],
   ['delete_rule', 'rules'],
   ['create_account', 'setting up a budget'],
   ['delete_account', 'setting up a budget'],
@@ -91,14 +92,14 @@ describe('the chat toolset (#222)', () => {
     process.env.ACTUAL_BUDGET_ID = 'sync-one';
     process.env.ACTUAL_BUDGET_IDS = 'sync-one,sync-two';
 
-    expect(registeredToolNames().length).toBe(45);
+    expect(registeredToolNames().length).toBe(46);
     process.env.ACTUAL_TOOLSET = 'chat';
     expect(registeredToolNames()).toContain('list_budgets');
     expect(registeredToolNames().length).toBe(19);
   });
 
   it('offers every tool when nothing is set', () => {
-    expect(registeredToolNames().length).toBe(44);
+    expect(registeredToolNames().length).toBe(45);
     expect(chosenToolset()).toBe('full');
   });
 
@@ -182,7 +183,7 @@ describe('the chat toolset (#222)', () => {
   it('offers everything when the setting is not a set, and names it once', () => {
     process.env.ACTUAL_TOOLSET = 'everything please';
 
-    expect(registeredToolNames().length).toBe(44);
+    expect(registeredToolNames().length).toBe(45);
     // Said by the entry point and nowhere else: asking at registration time
     // as well printed it twice, because both places ask the same question.
     expect(unrecognisedToolset()).toBe('everything please');

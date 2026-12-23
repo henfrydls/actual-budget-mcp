@@ -56,6 +56,7 @@ import { registerUpdatePayee } from './write/update-payee.js';
 import { registerDeletePayee } from './write/delete-payee.js';
 import { registerGetRules } from './read/get-rules.js';
 import { registerCreateRule } from './write/create-rule.js';
+import { registerUpdateRule } from './write/update-rule.js';
 import { registerDeleteRule } from './write/delete-rule.js';
 import { withReadSync } from '../utils/read-sync.js';
 import { withWriteNotice } from '../utils/write-notice.js';
@@ -218,5 +219,6 @@ export function registerAllTools(
 
   // Rule CRUD
   registerCreateRule(server);
+  registerUpdateRule(server);
   registerDeleteRule(server);
 }

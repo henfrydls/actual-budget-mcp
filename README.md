@@ -12,7 +12,7 @@ Talk to your budget. An MCP server that connects [Actual Budget](https://actualb
 - **One budget or several** from the same server: list them in `ACTUAL_BUDGET_IDS` and a call can say which one it is for ([More than one budget](#more-than-one-budget)).
 - **stdio or HTTP**: over HTTP, reading and writing are two paths with a token each, and there is no write path until you set its token ([Running it over HTTP](#running-it-over-http)).
 - **Read-only mode**: `ACTUAL_READ_ONLY=1` leaves the write tools out, so the model never sees them ([Read-only mode](#read-only-mode)).
-- **44 tools**, or the 18 everyday ones with `ACTUAL_TOOLSET=chat` ([Tools](#tools-44)).
+- **45 tools**, or the 18 everyday ones with `ACTUAL_TOOLSET=chat` ([Tools](#tools-45)).
 
 Listed in the [official Actual Budget community projects](https://actualbudget.org/docs/community-repos/).
 
@@ -495,7 +495,7 @@ and is not in this release.
 | `ACTUAL_WORKER_READY_SECONDS` | No | How long a call waits for a budget that is still opening. Defaults to 45 |
 | `ACTUAL_DATA_DIR` | No | Where the budget cache lives. Defaults to your OS data directory (see below) |
 | `ACTUAL_READ_ONLY` | No | Set to `1`/`true`/`yes` to run read-only. See [Safety](#safety) |
-| `ACTUAL_TOOLSET` | No | `chat` offers the 18 everyday tools instead of all 44. Defaults to `full`. See [Choosing a toolset](#choosing-a-toolset) |
+| `ACTUAL_TOOLSET` | No | `chat` offers the 18 everyday tools instead of all 45. Defaults to `full`. See [Choosing a toolset](#choosing-a-toolset) |
 | `ACTUAL_HTTP_PORT` | No | Serve MCP over HTTP on this port instead of stdio. Nothing else below is read until it is set. See [Running it over HTTP](#running-it-over-http) |
 | `ACTUAL_HTTP_TOKEN` | No* | The credential for the read path. *Required once `ACTUAL_HTTP_PORT` is set, and at least 32 characters |
 | `ACTUAL_HTTP_WRITE_TOKEN` | No | A second credential, for the write path. Without it the server serves no write path at all |
@@ -910,7 +910,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 40.6 KiB to 48.5 KiB of tool descriptions, which is 7.9 KiB
+full set goes from 41.8 KiB to 49.9 KiB of tool descriptions, which is 8.1 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1052,7 +1052,7 @@ real client for `tools/list`:
 
 | `ACTUAL_TOOLSET` | Tools | `tools/list` |
 |---|---|---|
-| `full` (default) | 44 | 40.6 KiB |
+| `full` (default) | 45 | 41.8 KiB |
 | `chat` | 18 | 18.3 KiB |
 | `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.7 KiB |
 | `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.3 KiB |
@@ -1065,7 +1065,7 @@ and `repair_sync`.
 
 It is worth setting for two reasons, and the second is the bigger one: the
 context is spent whatever the conversation turns out to be about, and a model
-choosing between 44 descriptions picks the wrong tool more often than one
+choosing between 45 descriptions picks the wrong tool more often than one
 choosing between 18.
 
 The prompts go with the tools they call. Each one is a short script naming
@@ -1077,7 +1077,7 @@ not supported, rather than with an empty list.
 The two settings narrow together rather than fighting: read-only decides which
 tools exist, `ACTUAL_TOOLSET` decides which of those are offered.
 
-## Tools (44)
+## Tools (45)
 
 One more, `list_budgets`, exists only when this server is configured for more
 than one budget, so it is not counted here: see
@@ -1218,7 +1218,7 @@ than one budget, so it is not counted here: see
 
 </details>
 
-### Write: Payees & Rules (5)
+### Write: Payees & Rules (6)
 
 | Tool | Description | Example prompt |
 |------|-------------|----------------|
@@ -1226,6 +1226,7 @@ than one budget, so it is not counted here: see
 | `update_payee` | Rename a payee | "Rename Netflix to Netflix Premium" |
 | `delete_payee` | Delete a payee (previews first, see [Safety](#safety)) | "Delete the Netflix Premium payee" |
 | `create_rule` | Create a transaction rule | "Create a rule: when the payee is Amazon, set category to Shopping" |
+| `update_rule` | Change part of a rule, keeping its id | "Make that rule set Groceries instead" |
 | `delete_rule` | Delete a rule (previews first, see [Safety](#safety)) | "Delete that rule" |
 
 <details>
@@ -1238,6 +1239,8 @@ than one budget, so it is not counted here: see
 **delete_payee** - `payee` (required): name or ID | `confirm` + `confirm_name` (required to delete)
 
 **create_rule** - `condition_field` (required): payee, payee_name, category, category_group, account, amount, notes, imported_payee | `condition_op` (required): is, isNot, oneOf, notOneOf, contains, gt, lt, etc., where oneOf and notOneOf take a list, on payee, category, category_group, account, payee_name and imported_payee only | `condition_value` (required): for payee or category, a name or ID | `action_field` (required): category, payee, notes, account | `action_value` (required): for payee, category or account, a name or ID that already exists. Setting `account` moves the transaction, which a later import of the same movement does not recognise, so a bank sync can leave a duplicate, and a row moved off budget loses its category | `stage` (optional). `contains`, `doesNotContain` and `matches` are refused on payee, category, category_group and account: Actual stores those as ids, so the comparison runs against the id and the rule fires on the wrong transactions. For text, `imported_payee` holds the text the row arrived with, from your bank or from whoever created it here, and it is the one that catches the first charge from a shop you have not seen before. `payee_name` compares against the payee's current name, but only once that payee exists, so it misses that first charge. Measured both ways. `get_rules` reads every id field back as a name, lists included, and marks any rule already saved the other way, as well as any holding a name where an id belongs, which never fires.
+
+**update_rule** - `rule_id` (required) | `condition_field`, `condition_op`, `condition_value`, `action_field`, `action_value`, `stage` (optional): only the parts that change, with the same values as `create_rule`. A new field needs its value as well. Rules with more than one condition or action, and the rule of a schedule, are refused: change those in Actual
 
 **delete_rule** - `rule_id` (required) | `confirm` (required to delete)
 
