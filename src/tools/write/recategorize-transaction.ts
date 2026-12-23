@@ -12,7 +12,7 @@ import { syncNow } from '../../utils/sync-clock.js';
 export function registerRecategorizeTransaction(server: Registrar): void {
   server.tool(
     'recategorize_transaction',
-    'Change the category of an existing transaction.',
+    'Set the category of one existing transaction, replacing any it has. To remove the category or change anything else, use update_transaction.',
     {
       transaction_id: z.string().describe('Transaction ID'),
       category: z

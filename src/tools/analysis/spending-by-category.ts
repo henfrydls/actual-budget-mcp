@@ -12,7 +12,8 @@ import { sumTransactionsInRange } from '../../utils/budget-crosscheck.js';
 export function registerSpendingByCategory(server: Registrar): void {
   server.tool(
     'spending_by_category',
-    'Break down spending by category for a date range. Shows each category\'s total spending and percentage of total.',
+    'What was spent in each category between two dates, largest first, with its share of the total. Leaves out transactions with no category and off-budget accounts. ' +
+      'To compare with the budget, use budget_vs_actual; for income and savings by month, monthly_summary.',
     {
       start_date: z
         .string()

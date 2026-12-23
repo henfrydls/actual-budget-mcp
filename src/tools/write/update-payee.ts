@@ -10,7 +10,8 @@ import { requireName } from '../../utils/names.js';
 export function registerUpdatePayee(server: Registrar): void {
   server.tool(
     'update_payee',
-    'Rename a payee.',
+    'Rename a payee, which also shows on the transactions it already has. This does not merge: with a name another payee has, ' +
+      'both remain. The payee that stands for one of your accounts takes its name from the account: use update_account.',
     {
       payee: z.string().describe('Payee name or ID'),
       name: z.string().describe('New name for the payee'),

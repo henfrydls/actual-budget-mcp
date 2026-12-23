@@ -9,7 +9,8 @@ import { requireName } from '../../utils/names.js';
 export function registerCreatePayee(server: Registrar): void {
   server.tool(
     'create_payee',
-    'Create a new payee.',
+    'Add a payee and return its id. Not needed before create_transaction, which creates the payee it names. ' +
+      'Repeats are not refused, and two payees with one name make it ambiguous, so look in get_payees first.',
     {
       name: z.string().describe('Name for the new payee'),
     },
