@@ -1534,6 +1534,18 @@ npm test               # Run unit tests
 npm run test:connection # Needs .env configured
 ```
 
+## Thanks
+
+These people made the server better with a fix, a report or a real setup to learn from:
+
+- [@bubbletroubles](https://github.com/bubbletroubles): rules that never matched their payee, found and fixed ([#167](https://github.com/henfrydls/actual-budget-mcp/issues/167), [#168](https://github.com/henfrydls/actual-budget-mcp/issues/168))
+- [@passabilities](https://github.com/passabilities): seven reports and ideas from daily use ([#296](https://github.com/henfrydls/actual-budget-mcp/issues/296) to [#302](https://github.com/henfrydls/actual-budget-mcp/issues/302))
+- [@joshuaperrybiz-byte](https://github.com/joshuaperrybiz-byte): how reads behave on a server that runs for days ([#126](https://github.com/henfrydls/actual-budget-mcp/issues/126))
+- [@djcurley89](https://github.com/djcurley89): the Claude Desktop extension not finding a budget ([#139](https://github.com/henfrydls/actual-budget-mcp/issues/139))
+- [@jbmadsen2022](https://github.com/jbmadsen2022): changing the payee of a transaction ([#37](https://github.com/henfrydls/actual-budget-mcp/issues/37))
+
+Found something? [Open an issue](https://github.com/henfrydls/actual-budget-mcp/issues).
+
 ## License
 
 [MIT](LICENSE) - DLSLabs
