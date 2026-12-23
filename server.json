@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.henfrydls/actual-budget-mcp",
   "title": "Actual Budget",
-  "description": "Actual Budget, carefully: deletes preview first, and new transactions check for duplicates.",
+  "description": "Actual Budget over stdio or HTTP: several budgets, read-only mode, and deletes that preview first.",
   "repository": {
     "url": "https://github.com/henfrydls/actual-budget-mcp.git",
     "source": "github",
