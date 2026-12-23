@@ -4,12 +4,14 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { amountToCents, formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
-import { resolveCategoryId, resolvePayeeName } from '../../utils/resolvers.js';
+import { findPayeeIn, resolveCategoryId } from '../../utils/resolvers.js';
 import { requireTransaction, updatePreservingChildAmount } from '../../utils/transactions.js';
 import { describeError } from '../../utils/errors.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 import { requireCategoryKept } from '../../utils/kept-category.js';
+import { clearedRefusal } from '../../utils/kept-cleared.js';
+import { findSavedRow } from '../../utils/write-marker.js';
 import { MAX_ROWS, updateManyTransactions } from '../../utils/update-many.js';
 
 export interface UpdateTransactionInput {
@@ -21,6 +23,58 @@ export interface UpdateTransactionInput {
   date?: string;
   notes?: string;
   cleared?: boolean;
+}
+
+/** Refuse a value of `cleared` that Actual would not keep, or should not (#342). */
+async function requireClearedKept(id: string, cleared: boolean): Promise<void> {
+  const row = await findSavedRow(id);
+  if (!row) {
+    throw new Error(`Transaction ${id} could not be read just now, so nothing was updated.`);
+  }
+  const why = clearedRefusal(row, cleared);
+  if (why !== null) throw new Error(`Transaction ${id} ${why}. Nothing was updated.`);
+}
+
+/**
+ * The refusal for a payee that only names an account (#341).
+ *
+ * A payee with that name used to be created, which reads like a transfer in
+ * the app and has nothing in the other account. The id of the account's own
+ * payee does make the transfer, so that is what the reply gives.
+ */
+async function accountAsPayee(
+  id: string,
+  payees: Awaited<ReturnType<typeof api.getPayees>>,
+  match: { name: string },
+): Promise<Error> {
+  const row = await findSavedRow(id);
+  const accounts = await api.getAccounts();
+  // Actual lets two accounts share a name.
+  const same = payees.filter(
+    (p) => p.transfer_acct && p.name.trim().toLowerCase() === match.name.trim().toLowerCase(),
+  );
+  const targets = same.filter(
+    (p) =>
+      p.transfer_acct !== row?.account && !accounts.find((a) => a.id === p.transfer_acct)?.closed,
+  );
+  const intro = `"${match.name}" is one of your accounts, not a payee, so nothing was updated.`;
+  if (targets.length === 0) {
+    return new Error(
+      same.some((p) => p.transfer_acct === row?.account)
+        ? `${intro} This transaction is in that account, so it cannot be a transfer to it.`
+        : `${intro} That account is closed, so this cannot become a transfer to it.`,
+    );
+  }
+  if (row?.transferId && targets.some((p) => p.id === row.payee)) {
+    return new Error(`${intro} This transaction is already a transfer to it.`);
+  }
+  const ids = targets.map((p) => `"${p.id}"`).join(' or ');
+  return new Error(
+    `${intro} To turn this transaction into a transfer to it, call again with payee: ${ids}. ` +
+      (targets.length > 1 ? 'More than one account has that name, and each id is one of them. ' : '') +
+      'Actual then adds the matching transaction in that account. If that account already has ' +
+      'its own, delete that one first or it will be there twice.',
+  );
 }
 
 /**
@@ -56,6 +110,10 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     await requireCategoryKept(input.transaction_id, 'set');
   }
 
+  if (input.cleared !== undefined) {
+    await requireClearedKept(input.transaction_id, input.cleared);
+  }
+
   const updates: Record<string, unknown> = {};
   const changes: string[] = [];
 
@@ -78,15 +136,18 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     // An id may come straight from get_transactions output; treating it as a
     // name would create a junk payee named with the UUID.
     const payees = await api.getPayees();
-    const byId = payees.find((p) => p.id === input.payee);
-    const existing = byId?.id ?? (await resolvePayeeName(input.payee));
-    // Only an id can name the payee of an account here, and it has to be known
-    // before a payee that does not exist is created.
-    if (typeof input.category === 'string') {
-      await requireCategoryKept(input.transaction_id, 'set', byId?.transfer_acct ?? null);
+    const wanted = input.payee.trim();
+    const payee = findPayeeIn(payees, wanted);
+    // Only its id can name the payee of an account here.
+    if (payee?.transfer_acct && payee.id !== wanted) {
+      throw await accountAsPayee(input.transaction_id, payees, payee);
     }
-    updates.payee = existing ?? (await api.createPayee({ name: input.payee }));
-    changes.push(`Payee → ${byId?.name || input.payee}`);
+    // Before a payee that does not exist is created.
+    if (typeof input.category === 'string') {
+      await requireCategoryKept(input.transaction_id, 'set', payee?.transfer_acct ?? null);
+    }
+    updates.payee = payee?.id ?? (await api.createPayee({ name: wanted }));
+    changes.push(`Payee → ${payee?.name || wanted}`);
   }
 
   if (input.category === null) {
