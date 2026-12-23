@@ -303,7 +303,7 @@ describe.skipIf(skip)('update_transaction with apply_rules', () => {
       expect(await budget()).toEqual(before);
     }, 60_000);
 
-    it('leaves a transaction of a schedule alone', async () => {
+    it('does not link a transaction to a schedule', async () => {
       await add([{ notes: 'rent', amount: -7000 }]);
       const before = await row('rent');
       await api.createSchedule({
@@ -315,7 +315,7 @@ describe.skipIf(skip)('update_transaction with apply_rules', () => {
       const reply = await call({ apply_rules: 'all', account: 'Checking' });
 
       expect(reply.text).toMatch(/^Nothing to update/);
-      expect(reply.text).toMatch(/1 transaction: belongs to a schedule/);
+      expect(reply.text).toMatch(/1 transaction: a rule would link it to a schedule/);
     }, 60_000);
   });
 
@@ -353,7 +353,66 @@ describe.skipIf(skip)('update_transaction with apply_rules', () => {
     expect(changed[0]).toMatchObject({ category: food, is_child: false, reconciled: false });
   }, 60_000);
 
+  it.each(['all', 'one'])('leaves alone a transaction already linked to a schedule (%s)', async (mode) => {
+    // An amount and a date that the rule of the schedule does not match, so
+    // that nothing but the link says the row belongs to it.
+    await add([{ notes: 'x' }, { notes: 'x', amount: -20 }]);
+    const [linked, free] = (await rows()).sort((a, b) => Number(a.amount) - Number(b.amount));
+    const schedule = await api.createSchedule({
+      name: 'Rent', posts_transaction: false, payee: linked.payee, account: checking,
+      amount: -9999, amountOp: 'is', date: '2027-01-01',
+    } as never);
+    await api.updateTransaction(linked.id, { schedule } as never);
+    const id = await rule({ value: 'x' }, set('category', food));
+
+    const { preview } = await apply({ apply_rules: mode === 'all' ? 'all' : id, account: 'Checking' });
+
+    expect(preview.text).toMatch(/would change 1 transaction:/);
+    expect(preview.text).toContain(`1 transaction: belongs to a schedule.\n    ${linked.id}`);
+    const after = await rows();
+    expect(after.find((r) => r.id === linked.id)).toMatchObject({ schedule, category: null });
+    expect(after.find((r) => r.id === free.id)!.category).toBe(food);
+  }, 60_000);
+
+  it('says how many values would be replaced', async () => {
+    await add([{ notes: 'x', category: fun }, { notes: 'x', category: fun }, { notes: 'x' }]);
+    const id = await rule({ value: 'x' }, [set('category', food), set('cleared', true)]);
+    const { text } = await call({ apply_rules: id, account: 'Checking' });
+    expect(text).toContain('2 of them already have a category, which would be replaced.');
+    expect(text).not.toMatch(/already (has|have) (a payee|notes)/);
+
+    const both = await rule({ value: 'x' }, [set('payee_name', ''), set('notes', 'y')]);
+    const other = await call({ apply_rules: both, account: 'Checking' });
+    expect(other.text).toContain('3 of them already have a payee, which would be replaced.');
+    expect(other.text).toContain('3 of them already have notes, which would be replaced.');
+    expect(other.text).not.toMatch(/a category, which/);
+  }, 60_000);
+
   describe('confirming', () => {
+    it.each(['all', 'one'])('does not replace what was changed by hand since the preview (%s)', async (mode) => {
+      await add([{ notes: 'a' }]);
+      const [{ id }] = await rows();
+      const made = await rule({ value: 'a' }, set('category', food));
+      const args = { apply_rules: mode === 'all' ? 'all' : made, account: 'Checking' };
+      const other = await api.createPayee({ name: 'Kiosk' });
+      let text = (await call(args)).text;
+
+      // Each one is something the preview had shown differently.
+      for (const change of [{ category: fun }, { payee: other }, { amount: -7 }, { date: '2026-03-11' }]) {
+        const preview_code = /preview_code: "(\w+)"/.exec(text)![1];
+        await api.updateTransaction(id, change as never);
+        const before = await rows();
+        vi.mocked(mocked.updateTransaction).mockClear();
+
+        const reply = await call({ ...args, confirm: true, preview_code });
+
+        expect(reply.isError, JSON.stringify(change)).toBe(true);
+        expect(await rows()).toEqual(before);
+        text = reply.text;
+      }
+      expect(text).toContain('1 of them already has a category, which would be replaced.');
+    }, 60_000);
+
     it('writes nothing without the code, or when what would change is no longer the same', async () => {
       await add([{ notes: 'a' }]);
       const id = await rule({ value: 'a' }, set('category', food));

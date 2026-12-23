@@ -200,6 +200,7 @@ function untouchable(row: Row, budget: Budget): string | null {
     return 'has one of your accounts as its payee and no matching transaction';
   }
   if (row.reconciled) return 'reconciled';
+  if (row.schedule) return 'belongs to a schedule';
   return null;
 }
 
@@ -237,9 +238,6 @@ async function runAll(row: Row, budget: Budget): Promise<Verdict | null> {
 
   const fixed = untouchable(row, budget);
   if (fixed) return { skip: fixed };
-  if (row.schedule || other?.[0] === 'schedule') {
-    return { skip: 'belongs to a schedule, or a rule would link it to one' };
-  }
   if (other) return { skip: `a rule would ${other[1]}, which is not done here` };
   const problem = valueProblem(updates, budget);
   if (problem) return { skip: `a rule ${problem}` };
@@ -307,10 +305,22 @@ async function readRows(input: ApplyRulesInput): Promise<{ rows: Row[]; filter: 
   return { rows: data, filter: said.join(', ') };
 }
 
-/** Ties a confirmation to the rows and the values that were shown. */
+/**
+ * Ties a confirmation to what the preview showed of each row: the values it
+ * would get, the ones they replace, and what identifies it. Without the
+ * current values, a category put there by hand after the preview would be
+ * replaced by a confirmation that never showed it.
+ */
 function codeOf(pending: Array<{ row: Row; updates: Updates }>): string {
   const content = pending
-    .map(({ row, updates }) => [row.id, ...KEYS.map((key) => [key in updates, updates[key]])])
+    .map(({ row, updates }) => [
+      row.id,
+      row.date,
+      row.account,
+      row.payee,
+      row.amount,
+      ...KEYS.map((key) => (key in updates ? [row[key], updates[key]] : null)),
+    ])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   return createHash('sha256').update(JSON.stringify(content)).digest('hex').slice(0, 10);
 }
@@ -371,6 +381,7 @@ export async function applyRules(input: ApplyRulesInput): Promise<UpdateManyOutc
   }
 
   const code = codeOf(pending);
+  const replaced = describeReplaced(pending);
   if (!input.confirm || input.preview_code?.trim() !== code) {
     const why = !input.confirm
       ? 'Nothing was updated yet.'
@@ -385,6 +396,7 @@ export async function applyRules(input: ApplyRulesInput): Promise<UpdateManyOutc
         '',
         table(pending, budget),
         '',
+        ...(replaced.length > 0 ? [...replaced, ''] : []),
         ...(left.length > 0 ? [...left, ''] : []),
         `To apply it, call again with the same arguments, confirm: true and preview_code: "${code}".`,
       ],
@@ -441,6 +453,22 @@ function describeSkipped(skipped: Map<string, string[]>): string[] {
       ...(ids.length > LISTED ? [`    and ${ids.length - LISTED} more`] : []),
     ]),
   ];
+}
+
+/** The values a confirmation would lose, which a long table does not make plain. */
+function describeReplaced(pending: Array<{ row: Row; updates: Updates }>): string[] {
+  const kinds = [
+    ['category', 'a category'],
+    ['payee', 'a payee'],
+    ['notes', 'notes'],
+  ] as const;
+  return kinds.flatMap(([key, what]) => {
+    const n = pending.filter(({ row, updates }) => key in updates && row[key]).length;
+    if (n === 0) return [];
+    return [
+      `${n} of them already ${n === 1 ? 'has' : 'have'} ${what}, which would be replaced.`,
+    ];
+  });
 }
 
 function table(pending: Array<{ row: Row; updates: Updates }>, budget: Budget): string {
