@@ -1364,22 +1364,21 @@ Here are real prompts you can use:
 
 ## How is this different?
 
-Compared to other Actual Budget MCP servers:
+Compared with other Actual Budget MCP servers, as of December 2026:
 
 | Feature | actual-budget-mcp | Others |
 |---------|-------------------|--------|
-| Natural language dates | "last month", "este mes", "hace 3 meses" | Only YYYY-MM-DD |
-| Name resolution | Type "Wallet" instead of UUIDs | Requires exact IDs |
-| Output format | Aligned tables, readable text | Raw JSON |
-| Error messages | Clear instructions on how to fix | Generic errors |
-| Analysis tools | Budget vs actual, projections, trends | Not available |
-| MCP Prompts | 3 guided analysis workflows | Limited or none |
-| MCP Resources | Accounts, categories, payees pre-loaded | Not available |
-| Bilingual dates | English + Spanish | English only |
-| Transfers | Two linked sides, matching `transfer_id`, no category, same as the app | Often one-sided or miscategorised |
-| Deletes | Preview, then an explicit confirmation | Run immediately |
-| Out-of-sync recovery | `repair_sync` rebuilds the local sync state | Reinstall and hope |
-| API version | @actual-app/api 26.x (current) | Often outdated |
+| Claude Desktop extension (`.mcpb`) | Yes, with no Node.js to install | Not available |
+| Dates | "last month", "este mes", "hace 3 meses", in English and Spanish | YYYY-MM-DD |
+| Spending projection | Projects the month's spending by category | No tool for it |
+| Duplicate check when creating | Every row, with `allow_duplicate` for a real repeat | One checks. The others match duplicates only on import |
+| Deletes | Preview, then an explicit confirmation | Run immediately, in the three that delete transactions |
+| Out-of-sync recovery | `repair_sync` rebuilds the local sync state | No tool for it |
+| Several budgets from one server | Yes | One of the four |
+
+Read from the source of [s-stefanov/actual-mcp](https://github.com/s-stefanov/actual-mcp) 1.15.1, its fork [amin3mej/actual-mcp](https://github.com/amin3mej/actual-mcp) 1.16.1, [agigante80/actual-mcp-server](https://github.com/agigante80/actual-mcp-server) 0.47.1 and [EllaMaxine/actual-budget-mcp](https://github.com/EllaMaxine/actual-budget-mcp) 1.0.3. If a row is out of date, [open an issue](https://github.com/henfrydls/actual-budget-mcp/issues).
+
+Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), merging payees ([#149](https://github.com/henfrydls/actual-budget-mcp/issues/149)), editing many transactions in one call ([#298](https://github.com/henfrydls/actual-budget-mcp/issues/298)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
 
 ## Security
 
