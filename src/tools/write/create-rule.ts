@@ -24,7 +24,12 @@ import {
   refuseListValue,
 } from '../../utils/rule-fields.js';
 import { syncNow } from '../../utils/sync-clock.js';
-import { loadRuleNames, describeRule, type RuleNames } from '../../utils/rule-describe.js';
+import {
+  loadRuleNames,
+  describeRule,
+  type DescribedRule,
+  type RuleNames,
+} from '../../utils/rule-describe.js';
 
 /**
  * One value as a client sends it.
@@ -62,7 +67,7 @@ const LIST_OPS = new Set(['oneOf', 'notOneOf']);
  * boolean field and `1` for a figure. Both are read as the text they spell,
  * so nothing downstream has to know they were ever anything else.
  */
-const RULE_VALUE = z.union([z.string(), z.boolean(), z.number()]);
+export const RULE_VALUE = z.union([z.string(), z.boolean(), z.number()]);
 
 /**
  * A payee value as Actual stores it in a rule: the payee's id, and the name it
@@ -381,80 +386,69 @@ async function resolveRuleValue(
   };
 }
 
-/**
- * Build the rule from the tool's flat input and create it.
- *
- * Returns the lines reported back to the caller.
- */
-export async function createRuleFromInput(input: CreateRuleInput): Promise<string[]> {
-  const { condition_field, condition_op, condition_value, action_field, action_value } = input;
-  const stage = input.stage ?? 'null';
+/** One half of a rule, checked and as Actual stores it, with what was read into it. */
+interface ReadHalf<T> {
+  stored: T;
+  /** How a figure or a true or false was read, for the reply. */
+  matched: string[];
+}
 
-  await ensureConnection();
+export interface StoredCondition {
+  field: string;
+  op: string;
+  value: unknown;
+}
 
+export interface StoredAction {
+  op: 'set';
+  field: string;
+  value: unknown;
+}
+
+/** Check a condition and turn it into what Actual stores. Writes nothing. */
+export async function readRuleCondition(
+  field: string,
+  op: string,
+  value: RuleValue | RuleValue[],
+): Promise<ReadHalf<StoredCondition>> {
   // A field a condition can never match on, refused before anything else
   // (#185). The engine saves such a rule and then answers it `undefined` for
   // ever, so it reads correctly and never fires.
-  if (!MATCHABLE_FIELDS.has(condition_field)) {
-    throw new Error(refuseMatchingField(condition_field));
-  }
-
-  // And a field the rule cannot write (#187). The engine takes the action,
-  // and what it costs lands on whoever next imports a transaction that
-  // matches it, which may be weeks later and is not traceable back to here.
-  if (!SETTABLE_FIELDS.has(action_field)) {
-    throw new Error(refuseSettingField(action_field));
-  }
+  if (!MATCHABLE_FIELDS.has(field)) throw new Error(refuseMatchingField(field));
 
   // Refused before anything is resolved or created (#169). The engine accepts
   // these and the rule then fires on the wrong transactions, with nothing
   // saying so: a rule is stored, so this is the one chance to stop it.
-  if (isTextOpOnIdField(condition_field, condition_op)) {
-    throw new Error(refuseTextOpOnIdField(condition_field, condition_op));
-  }
+  if (isTextOpOnIdField(field, op)) throw new Error(refuseTextOpOnIdField(field, op));
 
   // Every field the engine stores by id is resolved, in conditions and in
   // actions (#167, #170). A name saved as typed is a rule that is reported as
   // created and never matches anything.
-  const condition = await resolveRuleValue(condition_field, condition_op, condition_value);
-  const resolvedCondValue: unknown = condition.stored;
-
-  const action = await resolveRuleValue(action_field, 'is', action_value, 'action');
-  const resolvedActionValue: unknown = action.stored;
-
-  const rule = {
-    stage: stage === 'null' ? null : stage,
-    conditionsOp: 'and' as const,
-    conditions: [
-      {
-        field: condition_field,
-        op: condition_op,
-        value: resolvedCondValue,
-      },
-    ],
-    actions: [
-      {
-        op: 'set' as const,
-        field: action_field,
-        value: resolvedActionValue,
-      },
-    ],
+  const { stored, matched } = await resolveRuleValue(field, op, value);
+  return {
+    stored: { field, op, value: stored },
+    matched: matched.length > 0 ? [`  Condition ${field}: ${matched.join(', ')}`] : [],
   };
+}
 
-  const result = await api.createRule(rule as any);
-  await syncNow();
+/** Check an action and turn it into what Actual stores. Writes nothing. */
+export async function readRuleAction(
+  field: string,
+  value: RuleValue,
+): Promise<ReadHalf<StoredAction>> {
+  // A field the rule cannot write (#187). The engine takes the action, and
+  // what it costs lands on whoever next imports a transaction that matches
+  // it, which may be weeks later and is not traceable back to here.
+  if (!SETTABLE_FIELDS.has(field)) throw new Error(refuseSettingField(field));
 
-  // What each name turned out to be, said rather than left to be trusted. The
-  // caller typed names and the rule holds ids, so one that matched something
-  // they did not have in mind is invisible otherwise, and a rule runs until
-  // somebody deletes it.
-  const matched: string[] = [];
-  if (action_field === 'account') {
+  const { stored, matched } = await resolveRuleValue(field, 'is', value, 'action');
+  const lines = matched.length > 0 ? [`  Action ${field}: ${matched.join(', ')}`] : [];
+  if (field === 'account') {
     // Measured, and worth saying every time: the action really moves the
     // transaction, and the engine's importer does not recognise a row it has
     // moved. Re-importing the same `imported_id` then leaves two rows, which
     // for anyone syncing a bank on a schedule is a duplicate per sync.
-    matched.push(
+    lines.unshift(
       '',
       'This action moves transactions to another account. Two things follow from that,',
       'both measured: a row the rule has moved is not recognised when the same movement is',
@@ -463,27 +457,21 @@ export async function createRuleFromInput(input: CreateRuleInput): Promise<strin
       '',
     );
   }
-  if (condition.matched.length > 0) {
-    matched.push(`  Condition ${condition_field}: ${condition.matched.join(', ')}`);
-  }
-  if (action.matched.length > 0) {
-    matched.push(`  Action ${action_field}: ${action.matched.join(', ')}`);
-  }
+  return { stored: { op: 'set', field, value: stored }, matched: lines };
+}
 
-  // Written out by the same describer `get_rules` and `delete_rule` use, so
-  // the three cannot drift apart again (#198). It read the request back, with
-  // quotes round everything: a figure stored as a number came back as
-  // `set amount = "-6.60"` and a stored boolean as `set cleared = "false"`,
-  // which since 0.10.6 is how the listing writes the broken form of the same
-  // rule. The reply to the call that made a working one read like the one
-  // that takes an import down.
-  //
-  // Described from the rule that was sent, which is what the engine stored:
-  // `createRule` saves it as given, and reading it back would mean loading
-  // every rule in the budget to find this one.
-  // The rule is already created by now, so a failure here must not become an
-  // error: the caller reads "Error", tries again, and the budget ends up with
-  // the rule twice. It degrades to ids, the way `delete_rule` does.
+/**
+ * A rule that is already saved, written out by the same describer `get_rules`
+ * and `delete_rule` use, so they cannot drift apart again (#198).
+ *
+ * A failure to read the names must not become an error: the caller reads
+ * "Error", tries again, and the budget ends up with the rule twice. It
+ * degrades to ids, the way `delete_rule` does.
+ */
+export async function describeSavedRule(
+  rule: unknown,
+  saved: string,
+): Promise<{ described: DescribedRule; note: string[] }> {
   let names: RuleNames = {
     byId: new Map(),
     schedules: new Map(),
@@ -497,18 +485,61 @@ export async function createRuleFromInput(input: CreateRuleInput): Promise<strin
     namesFailed = true;
   }
   const described = describeRule(rule, names);
+  return {
+    described,
+    note:
+      namesFailed && described.usesIds
+        ? [
+            '  The names behind these ids could not be read just now, so the ids are shown',
+            `  as they are stored. ${saved}`,
+          ]
+        : [],
+  };
+}
 
+/**
+ * Build the rule from the tool's flat input and create it.
+ *
+ * Returns the lines reported back to the caller.
+ */
+export async function createRuleFromInput(input: CreateRuleInput): Promise<string[]> {
+  const stage = input.stage ?? 'null';
+
+  await ensureConnection();
+
+  const condition = await readRuleCondition(
+    input.condition_field,
+    input.condition_op,
+    input.condition_value,
+  );
+  const action = await readRuleAction(input.action_field, input.action_value);
+
+  const rule = {
+    stage: stage === 'null' ? null : stage,
+    conditionsOp: 'and' as const,
+    conditions: [condition.stored],
+    actions: [action.stored],
+  };
+
+  const result = await api.createRule(rule as any);
+  await syncNow();
+
+  // Described from the rule that was sent, which is what the engine stored:
+  // `createRule` saves it as given, and reading it back would mean loading
+  // every rule in the budget to find this one.
+  const { described, note } = await describeSavedRule(rule, 'The rule is created.');
+
+  // What each name turned out to be, said rather than left to be trusted. The
+  // caller typed names and the rule holds ids, so one that matched something
+  // they did not have in mind is invisible otherwise, and a rule runs until
+  // somebody deletes it.
   return [
     'Rule created:',
     ...described.conditions,
     ...described.actions,
-    ...matched,
-    ...(namesFailed && described.usesIds
-      ? [
-          '  The names behind these ids could not be read just now, so the ids are shown',
-          '  as they are stored. The rule is created.',
-        ]
-      : []),
+    ...condition.matched,
+    ...action.matched,
+    ...note,
     `  ID: ${(result as any).id}`,
   ];
 }
