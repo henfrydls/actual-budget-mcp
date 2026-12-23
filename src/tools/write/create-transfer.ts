@@ -69,6 +69,9 @@ export function registerCreateTransfer(server: Registrar): void {
 
         const fromId = await resolveAccountId(from_account);
         const toId = await resolveAccountId(to_account);
+        if (fromId === toId) {
+          throw new Error('Cannot transfer to the same account. Nothing was created.');
+        }
         const txnDate = resolveDate(date);
         const amountCents = amountToCents(Math.abs(amount));
 

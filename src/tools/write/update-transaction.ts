@@ -9,8 +9,7 @@ import { requireTransaction, updatePreservingChildAmount } from '../../utils/tra
 import { describeError } from '../../utils/errors.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
-import { findSavedRow } from '../../utils/write-marker.js';
-import { isOffBudget } from '../../utils/transfer-rule.js';
+import { requireCategoryKept } from '../../utils/kept-category.js';
 
 export interface UpdateTransactionInput {
   transaction_id: string;
@@ -21,43 +20,6 @@ export interface UpdateTransactionInput {
   date?: string;
   notes?: string;
   cleared?: boolean;
-}
-
-/**
- * Refuse to take the category off a row where that means nothing (#305).
- *
- * Both of these already hold no category of their own, so the update would
- * change nothing and the reply would still say the transaction is now
- * uncategorized:
- *
- *  - the parent of a split, whose categories live on its parts;
- *  - a transfer between two accounts on the same side of the budget, where
- *    Actual keeps the category empty. A transfer that crosses the edge of the
- *    budget does carry one, and that one can be removed.
- */
-async function requireRemovableCategory(id: string): Promise<void> {
-  const row = await findSavedRow(id);
-  if (!row) {
-    throw new Error(`Transaction ${id} could not be read just now, so nothing was updated.`);
-  }
-  if (row.isParent) {
-    throw new Error(
-      'This is a split transaction: its categories are on its parts, not on the transaction ' +
-        'itself, so nothing was updated. To leave a part without a category, pass the id of ' +
-        'that part. get_transactions lists them.',
-    );
-  }
-  if (row.transferId === null) return;
-  const accounts = await api.getAccounts();
-  const here = accounts.find((a) => a.id === row.account);
-  const there = accounts.find((a) => a.id === row.payeeTransferAccount);
-  if (here && there && isOffBudget(here) === isOffBudget(there)) {
-    throw new Error(
-      `This is a transfer between ${here.name} and ${there.name}, which are on the same side ` +
-        'of your budget. Actual keeps no category on those, so there is none to remove and ' +
-        'nothing was updated.',
-    );
-  }
 }
 
 /**
@@ -86,7 +48,11 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   // Also before the payee branch, for the same reason. A new payee can turn a
   // transfer into an ordinary transaction, and then there is nothing to refuse.
   if (input.category === null && input.payee === undefined) {
-    await requireRemovableCategory(input.transaction_id);
+    await requireCategoryKept(input.transaction_id, 'remove');
+  }
+
+  if (typeof input.category === 'string' && input.payee === undefined) {
+    await requireCategoryKept(input.transaction_id, 'set');
   }
 
   const updates: Record<string, unknown> = {};
@@ -113,6 +79,11 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     const payees = await api.getPayees();
     const byId = payees.find((p) => p.id === input.payee);
     const existing = byId?.id ?? (await resolvePayeeName(input.payee));
+    // Only an id can name the payee of an account here, and it has to be known
+    // before a payee that does not exist is created.
+    if (typeof input.category === 'string') {
+      await requireCategoryKept(input.transaction_id, 'set', byId?.transfer_acct ?? null);
+    }
     updates.payee = existing ?? (await api.createPayee({ name: input.payee }));
     changes.push(`Payee → ${byId?.name || input.payee}`);
   }
