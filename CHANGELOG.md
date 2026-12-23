@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.13.0
+
+The server moves to version 2 of the MCP SDK and speaks protocol revision
+2026-07-28 as well as the earlier ones. A client that opens with `initialize`
+keeps working as before. 0.12.2 is the last version on SDK 1.x.
+
+### Both protocols, from the same server (#324, #330)
+
+Revision 2026-07-28 has no `initialize` and no sessions. A client that speaks
+it is now served over stdio and over HTTP, with the same tools, the same two
+paths and the same tokens. There is nothing to configure: the client's first
+message, or each request over HTTP, says which protocol it is.
+
+What a client can notice:
+
+- An invalid row is named `transactions.0.amount`, where it was
+  `transactions[0].amount`.
+- Calling a tool that does not exist is a protocol error (-32602), where it
+  was a reply with `isError`.
+- `$schema` in the tool schemas is JSON Schema 2020-12, where it was
+  draft-07, and tools no longer carry `execution`. The tools, their order,
+  descriptions and arguments are the same.
+- The server no longer announces that its lists can change (`listChanged`),
+  because they never do. A subscription is answered and ended at once.
+- Over stdio, a wrong server URL, password or budget id is reported when a
+  client connects, not when the process starts. `--verify` is unchanged.
+- The Desktop Extension is 1 MB larger.
+
+### No session left behind by a client that only asks (#330)
+
+A client that speaks both protocols can start a process only to ask which
+ones the server knows, and then kill it. Over stdio, that process had already
+started to download the budget, and killing it half way left a session on the
+Actual server each time. The budget is now opened when the client starts
+using the server.
+
+### A reply too large, with several budgets (#322, #330)
+
+With several budgets configured, a reply over 32 MB could be reported as
+"Connection closed". It now always says to ask for less with a lower `limit`.
+
+### README (#326, #329, #331)
+
+- The first screen says what was already there: the container image, several
+  budgets, stdio or HTTP with a read token and a write token, read-only mode,
+  and 44 tools or a set of 18.
+- The comparison with other servers was wrong in places. It now comes from
+  reading the source of four of them, names their versions, and lists what
+  some have and this one does not yet.
+
+### Development
+
+- The publish wait test has 30 seconds instead of 5, which a busy machine
+  could run out of (#321, #330).
+
 ## 0.12.2
 
 Fixes from daily use: both sides of a transfer are marked cleared, a category
