@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { format } from 'node:util';
 import { sendConsoleToStderr } from '../console-to-stderr.js';
 
 /**
@@ -48,6 +49,41 @@ describe('the engine’s console', () => {
       ['Syncing since 1970-01-01'],
       ['Got messages from server 0'],
     ]);
+  });
+
+  describe('with a credential in what it prints', () => {
+    const env = { ...process.env };
+    afterEach(() => {
+      process.env = { ...env };
+    });
+
+    /** What the engine prints when a sign-in is answered with an error. */
+    const body = (data: object) =>
+      `API call failed: http://localhost:5006/account/login\nData: ${JSON.stringify(data, null, 2)}`;
+    const printed = (run: () => void) => capture(run).err.map((args) => format(...args)).join('\n');
+
+    it.each([
+      ['a plain password', 'ACTUAL_PASSWORD', 'plainPassw0rd'],
+      ['a password with quotes and a backslash', 'ACTUAL_PASSWORD', 'pa"ss\\wo\'rd9'],
+      ['a session token', 'ACTUAL_SESSION_TOKEN', 'tok-abcdef123'],
+      ['an encryption password', 'ACTUAL_ENCRYPTION_PASSWORD', 'enc"rypted'],
+    ])('takes out %s', (_name, variable, value) => {
+      process.env[variable] = value;
+      const text = printed(() => console.log(body({ secret: value, loginMethod: 'password' })));
+
+      expect(text).toContain('"secret": "***"');
+      expect(text).toContain('"loginMethod": "password"');
+    });
+
+    it('takes a token out of an Error object too', () => {
+      process.env.ACTUAL_SESSION_TOKEN = 'tok-abc\ndef123';
+      const text = printed(() =>
+        console.log(new TypeError('Headers.append: "tok-abc\ndef123" is an invalid header value.')),
+      );
+
+      expect(text).toContain('Headers.append: "***" is an invalid header value.');
+      expect(text).not.toContain('def123');
+    });
   });
 
   it('leaves console.error alone', () => {

@@ -15,7 +15,7 @@ import type { VersionCheck } from './utils/server-version.js';
 import { API_KEY_REFUSED, API_KEY_STOPPED_WORKING, isApiKey } from './utils/api-key.js';
 import { readEnv } from './utils/env.js';
 import { refreshBudgetDecimalPlaces, resetBudgetDecimalPlaces } from './utils/currency.js';
-import { withoutCredentials } from './utils/redact.js';
+import { redactSecrets, withoutCredentials } from './utils/redact.js';
 import { serverUrlProblem } from './utils/server-url.js';
 import { budgetsProblem } from './utils/budgets.js';
 
@@ -194,34 +194,6 @@ const ENGINE_MARKERS = [
 ] as const;
 
 type FailureKind = (typeof ENGINE_MARKERS)[number]['kind'];
-
-/**
- * Replace anything the user configured as a secret before quoting the engine.
- *
- * The line this quotes goes three places that are all wrong for a password:
- * the tool reply, which the model reads; stderr, which a host writes to a log
- * file; and the text the message asks the person to paste into a public issue.
- * The engine builds its own error strings and has pasted a URL with
- * credentials in it before now, so the quote is filtered rather than trusted.
- *
- * Only values actually configured are replaced, longest first so a token that
- * contains the password does not leave the tail behind. Short values are left
- * alone: a one or two character secret would match half the sentence, and
- * redacting the whole line would hide the thing it was quoted for.
- */
-function redactSecrets(line: string): string {
-  const secrets = [
-    process.env.ACTUAL_PASSWORD,
-    process.env.ACTUAL_SESSION_TOKEN,
-    process.env.ACTUAL_ENCRYPTION_PASSWORD,
-  ]
-    .filter((value): value is string => typeof value === 'string' && value.length >= 4)
-    .sort((a, b) => b.length - a.length);
-
-  let out = line;
-  for (const secret of secrets) out = out.split(secret).join('***');
-  return out;
-}
 
 /** Where the cached copy lives, which is what the reader has to delete. */
 function cacheHint(): string {

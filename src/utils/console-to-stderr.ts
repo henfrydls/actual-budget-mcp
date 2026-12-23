@@ -1,9 +1,17 @@
-import { withoutCredentials } from './redact.js';
+import { format } from 'node:util';
+import { redactSecrets, withoutCredentials } from './redact.js';
 
+/**
+ * The same arguments, or one clean line when a credential was in them.
+ *
+ * The engine prints the body of a request that failed, password included,
+ * and hands over `Error` objects whose message can quote a token. So what is
+ * checked is the text the console would print, whatever the arguments were.
+ */
 function clean(args: unknown[]): unknown[] {
-  // The engine prints the body of a request that failed, and the credential
-  // travels in some of those bodies.
-  return args.map((arg) => (typeof arg === 'string' ? withoutCredentials(arg) : arg));
+  const text = format(...args);
+  const cleaned = redactSecrets(withoutCredentials(text));
+  return cleaned === text ? args : [cleaned];
 }
 
 /**
