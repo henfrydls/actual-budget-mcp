@@ -20,7 +20,7 @@ import { poolInUse } from '../workers/current.js';
  *
  * It is worth stating as a cost rather than a kindness. Measured with two
  * budgets configured, the parameter and the listing tool are 8.1 KiB on top
- * of 41.8, a fifth again of every connection, which is the same context
+ * of 42.4, a fifth again of every connection, which is the same context
  * argument the chat toolset exists for (#222). Nobody with one budget pays
  * it.
  *

@@ -910,7 +910,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 41.8 KiB to 49.9 KiB of tool descriptions, which is 8.1 KiB
+full set goes from 42.4 KiB to 50.5 KiB of tool descriptions, which is 8.1 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1052,8 +1052,8 @@ real client for `tools/list`:
 
 | `ACTUAL_TOOLSET` | Tools | `tools/list` |
 |---|---|---|
-| `full` (default) | 45 | 41.8 KiB |
-| `chat` | 18 | 18.3 KiB |
+| `full` (default) | 45 | 42.4 KiB |
+| `chat` | 18 | 18.9 KiB |
 | `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.7 KiB |
 | `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.3 KiB |
 
@@ -1148,7 +1148,7 @@ than one budget, so it is not counted here: see
 | `create_transaction` | Add a new transaction | "I spent 500 on groceries from Wallet today" |
 | `create_transactions` | Add several at once, all or nothing | "Record these 22 movements from the 18th" |
 | `create_split_transaction` | One charge across several categories | "Split that 3,000 charge: 2,000 groceries, 1,000 household" |
-| `update_transaction` | Edit an existing transaction, or make the same change to up to 100 (previews first) | "Put all those uncategorized Shell rows in Fuel" |
+| `update_transaction` | Edit an existing transaction, make the same change to up to 100, or apply saved rules to transactions already there (both preview first) | "Put all those uncategorized Shell rows in Fuel" |
 | `delete_transaction` | Remove a transaction (previews first, see [Safety](#safety)) | "Delete that test transaction" |
 | `update_budget_amount` | Set a budget amount, or add to it | "Put 10,000 more into Health this month" |
 | `transfer_between_categories` | Move budgeted money between categories, creating no transaction | "Move 125.50 from Pending Refunds to Family" |
@@ -1167,6 +1167,8 @@ than one budget, so it is not counted here: see
 **create_transaction** - `account` (required): account name | `amount` (required): negative for expenses, positive for income | `payee` (optional): naming one of your accounts makes it a transfer and creates the matching row there | `category` (optional): a category means this is an ordinary purchase rather than a transfer, but only when both accounts are on budget, for when a shop shares an account's name; if either account is off budget it stays a transfer, since money is crossing the edge of the budget | `date` (optional) | `notes` (optional) | `cleared` (optional): on a transfer it applies to both sides | `allow_duplicate` (optional): create it even though one with the same account, date and amount exists
 
 **update_transaction** - `transaction_id`, or `transaction_ids` for a list (one of the two) | `amount`, `payee`, `category`, `date`, `notes`, `cleared` (all optional) | `confirm` (optional, with a list). A list of up to 100 gets the same `payee`, `category`, `notes` or `cleared`: the first call shows what each transaction has now and what it would have, and `confirm: true` applies it. If one of them cannot take the change, none is written. `amount` and `date` are only changed one at a time. `category: null` leaves the transaction uncategorized; it is refused on a split transaction, whose categories are on its parts, and on a transfer between two accounts on the same side of the budget, which has none
+
+**update_transaction with `apply_rules`** - `apply_rules` (required): the id of a rule, or `all` | the transactions: `transaction_ids`, or `account` and/or `start_date` with `end_date` (optional) | `confirm` and `preview_code` (to apply). The first call shows what would change, up to 100 transactions, and gives a code. `confirm: true` with that code applies it, and if what would change is no longer the same, nothing is written and the preview comes back. It only writes payee, category, notes and cleared. Splits, transfers, reconciled transactions and the ones of a schedule are left as they are. So is any transaction where a rule would do something else, such as change the amount, add text to the notes or set one of your accounts as the payee, and the reply lists each of them with the reason. While a rule sets `payee_name` to a payee that does not exist, `all` calculates nothing and names the rule: Actual creates that payee just by working out the result
 
 **delete_transaction** - `transaction_id` (required) | `confirm` (optional): must be true to delete; without it the tool only previews
 

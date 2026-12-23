@@ -89,7 +89,7 @@
     "toolset": {
       "type": "string",
       "title": "Toolset",
-      "description": "chat offers the 18 everyday tools: reading the budget, recording and categorising transactions, and moving budgeted money. It leaves out setting up and repairing a budget, and sends 18.3 KiB of tool descriptions on each connection instead of 41.8 KiB. full offers all 45.",
+      "description": "chat offers the 18 everyday tools: reading the budget, recording and categorising transactions, and moving budgeted money. It leaves out setting up and repairing a budget, and sends 18.9 KiB of tool descriptions on each connection instead of 42.4 KiB. full offers all 45.",
       "default": "full",
       "required": false
     },

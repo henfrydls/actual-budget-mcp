@@ -90,7 +90,7 @@
         },
         {
           "name": "ACTUAL_TOOLSET",
-          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.3 KiB of tool descriptions instead of 41.8 KiB on every connection. Defaults to full",
+          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.9 KiB of tool descriptions instead of 42.4 KiB on every connection. Defaults to full",
           "isRequired": false
         },
         {
@@ -199,7 +199,7 @@
         },
         {
           "name": "ACTUAL_TOOLSET",
-          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.3 KiB of tool descriptions instead of 41.8 KiB on every connection. Defaults to full",
+          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.9 KiB of tool descriptions instead of 42.4 KiB on every connection. Defaults to full",
           "isRequired": false
         },
         {
