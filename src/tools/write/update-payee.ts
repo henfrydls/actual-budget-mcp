@@ -26,6 +26,14 @@ export function registerUpdatePayee(server: Registrar): void {
         const payees = await api.getPayees();
         const p = payees.find((x) => x.id === payeeId);
         const oldName = p?.name || payee;
+        // Actual shows the account's name for this payee and ignores one of
+        // its own, so the rename went through and changed nothing (#337).
+        if (p?.transfer_acct) {
+          throw new Error(
+            `"${oldName}" is the payee that stands for your account of that name, and takes its ` +
+              'name from it, so nothing was changed. To rename the account, use update_account.',
+          );
+        }
 
         await api.updatePayee(payeeId, { name: wanted } as any);
         await syncNow();

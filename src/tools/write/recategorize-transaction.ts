@@ -5,9 +5,10 @@ import { ensureConnection } from '../../connection.js';
 import { formatMoney } from '../../utils/money.js';
 import { resolveCategoryId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
-import { updatePreservingChildAmount } from '../../utils/transactions.js';
+import { requireTransaction, updatePreservingChildAmount } from '../../utils/transactions.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
+import { requireCategoryKept } from '../../utils/kept-category.js';
 
 export function registerRecategorizeTransaction(server: Registrar): void {
   server.tool(
@@ -37,6 +38,9 @@ export function registerRecategorizeTransaction(server: Registrar): void {
         const categories = await api.getCategories();
         const catEntity = categories.find((c) => c.id === categoryId);
         const catName = catEntity?.name || category;
+
+        await requireTransaction(transaction_id, 'updated');
+        await requireCategoryKept(transaction_id, 'set');
 
         // #44: routed through the guard so recategorizing a split child does
         // not reset its amount to 0 and unbalance the parent.
