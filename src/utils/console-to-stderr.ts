@@ -14,6 +14,29 @@ function clean(args: unknown[]): unknown[] {
   return cleaned === text ? args : [cleaned];
 }
 
+type Printer = (...args: unknown[]) => void;
+
+/**
+ * Print where the console normally does, with the credentials taken out.
+ *
+ * For a run whose output is read by a person, `--verify` and the connection
+ * test: that output is what gets pasted into an issue. `console.error` is
+ * included, since the terminal shows both streams together.
+ */
+export function cleanConsole(
+  original: Record<'log' | 'info' | 'warn' | 'error', Printer> = {
+    log: console.log,
+    info: console.info,
+    warn: console.warn,
+    error: console.error,
+  },
+): void {
+  console.log = (...args: unknown[]) => original.log(...clean(args));
+  console.info = (...args: unknown[]) => original.info(...clean(args));
+  console.warn = (...args: unknown[]) => original.warn(...clean(args));
+  console.error = (...args: unknown[]) => original.error(...clean(args));
+}
+
 /**
  * The engine's console, kept off stdout.
  *
@@ -33,12 +56,14 @@ function clean(args: unknown[]): unknown[] {
  *
  * The restore is for `--verify`, which is a person at a terminal rather than
  * a client: there, what it prints is the output, and it belongs on stdout.
+ * It gives back the streams and keeps the cleaning.
  */
 export function sendConsoleToStderr(): () => void {
   const original = {
     log: console.log,
     info: console.info,
     warn: console.warn,
+    error: console.error,
   };
 
   // Through `console.error` rather than `process.stderr.write`, so that
@@ -48,9 +73,5 @@ export function sendConsoleToStderr(): () => void {
   console.info = (...args: unknown[]) => console.error(...clean(args));
   console.warn = (...args: unknown[]) => console.error(...clean(args));
 
-  return () => {
-    console.log = original.log;
-    console.info = original.info;
-    console.warn = original.warn;
-  };
+  return () => cleanConsole(original);
 }

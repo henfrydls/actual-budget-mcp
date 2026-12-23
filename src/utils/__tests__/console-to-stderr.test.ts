@@ -11,10 +11,10 @@ import { sendConsoleToStderr } from '../console-to-stderr.js';
  * is what moves. A worker is this same entry point, so a worker keeps it.
  */
 describe('the engine’s console', () => {
-  const restores: Array<() => void> = [];
+  const real = { log: console.log, info: console.info, warn: console.warn, error: console.error };
 
   afterEach(() => {
-    while (restores.length > 0) restores.pop()?.();
+    Object.assign(console, real);
   });
 
   /** What was printed where, with the console as the code under test sees it. */
@@ -26,8 +26,7 @@ describe('the engine’s console', () => {
     console.log = (...args: unknown[]) => out.push(args);
     console.error = (...args: unknown[]) => err.push(args);
     try {
-      const restore = sendConsoleToStderr();
-      restores.push(restore);
+      sendConsoleToStderr();
       run();
       return { out, err };
     } finally {
@@ -88,23 +87,35 @@ describe('the engine’s console', () => {
 
   it('leaves console.error alone', () => {
     const realError = console.error;
-    const restore = sendConsoleToStderr();
-    restores.push(restore);
+    sendConsoleToStderr();
 
     expect(console.error).toBe(realError);
   });
 
-  it('gives the console back, which is what --verify and --version need', () => {
-    const realLog = console.log;
-    const realInfo = console.info;
-    const realWarn = console.warn;
+  it('gives the streams back clean, which is what --verify prints through', () => {
+    const real = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+    const env = { ...process.env };
+    const printed: Record<string, string> = {};
+    const methods = ['log', 'info', 'warn', 'error'] as const;
+    for (const method of methods) {
+      console[method] = (...args: unknown[]) => {
+        printed[method] = format(...args);
+      };
+    }
+    try {
+      process.env.ACTUAL_PASSWORD = 'plainPassw0rd';
+      sendConsoleToStderr()();
+      for (const method of methods) console[method](`${method}: plainPassw0rd`);
+    } finally {
+      Object.assign(console, real);
+      process.env = env;
+    }
 
-    const restore = sendConsoleToStderr();
-    expect(console.log).not.toBe(realLog);
-    restore();
-
-    expect(console.log).toBe(realLog);
-    expect(console.info).toBe(realInfo);
-    expect(console.warn).toBe(realWarn);
+    expect(printed).toEqual({
+      log: 'log: ***',
+      info: 'info: ***',
+      warn: 'warn: ***',
+      error: 'error: ***',
+    });
   });
 });
