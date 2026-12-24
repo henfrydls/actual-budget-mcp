@@ -70,9 +70,12 @@ one now says why and writes nothing:
 - Renaming the payee that belongs to an account. `update_account` is what
   renames it (#337, #339).
 - A transfer from an account to itself (#338, #339).
-- `update_transaction` with the name of one of your accounts as the payee. It
-  created a second payee with that name and linked nothing. The reply gives
-  the id that does make the transfer (#341, #343).
+- `update_transaction` with the name of one of your accounts as the payee, when
+  no other payee has that name. It created a second payee with that name and
+  linked nothing. The reply gives the id that does make the transfer (#341,
+  #343). When an ordinary payee has the same name, that one is used as before,
+  and the reply now says that it is not a transfer and gives the id that makes
+  one (#351).
 - `cleared: false` on a reconciled transaction, and a change of `cleared` on
   one part of a split (#342, #343).
 
