@@ -257,6 +257,48 @@ describe.skipIf(skip)('update_transaction with transaction_ids', () => {
     expect([after, ...after.subtransactions!].map((row) => row.cleared)).toEqual([false, false, false]);
   }, 60_000);
 
+  it('says when an ordinary payee has the name of an account (#341)', async () => {
+    const shop = await api.createPayee({ name: 'Savings' });
+    const ids = await purchases(2);
+    const before = await rows();
+    const args = { transaction_ids: ids, payee: 'Savings' };
+    const note = `with transaction_id and payee: "${await payeeOf(savings)}".`;
+
+    const shown = await update(args);
+    expect(shown.text).toMatch(/Nothing was updated yet/);
+    expect(shown.text).toMatch(/not a transfer/);
+    expect(shown.text).toContain(note);
+    expect(await rows()).toEqual(before);
+
+    const done = await update({ ...args, confirm: true });
+    expect(done.isError).toBe(false);
+    expect(done.text).toContain(note);
+    expect((await rows()).map((row) => row.payee)).toEqual([shop, shop]);
+    expect(await rows(savings)).toHaveLength(0);
+
+    // Rows that got that payee earlier, when a transfer was meant.
+    const again = await update(args);
+    expect(again.text).toMatch(/Nothing to update/);
+    expect(again.text).toContain(note);
+
+    expect((await update({ ...args, payee: shop, notes: 'x' })).text).not.toMatch(/Note:/);
+  }, 60_000);
+
+  it('gives no account that none of the list could be a transfer to', async () => {
+    await api.createPayee({ name: 'Checking' });
+    const ids = await purchases(1);
+    const args = { transaction_ids: ids, payee: 'Checking' };
+    expect((await update(args)).text).not.toMatch(/Note:/);
+
+    await api.addTransactions(savings, [
+      { date: '2026-02-01', amount: -500, payee_name: 'Shop' },
+    ] as never);
+    const [there] = await rows(savings);
+    const mixed = await update({ ...args, transaction_ids: [...ids, there.id] });
+    expect(mixed.text).toContain(await payeeOf(checking));
+    expect(mixed.text).toMatch(/cannot be a transfer to the account it is in/);
+  }, 60_000);
+
   it('does not change the payee of a transfer, nor make transfers of a list', async () => {
     const ids = await purchases(2);
     await add([{ date: '2026-02-01', amount: -500, payee: await payeeOf(savings) }]);

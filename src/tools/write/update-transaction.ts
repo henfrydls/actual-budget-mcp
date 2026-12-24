@@ -13,6 +13,7 @@ import { requireCategoryKept } from '../../utils/kept-category.js';
 import { clearedRefusal } from '../../utils/kept-cleared.js';
 import { findSavedRow } from '../../utils/write-marker.js';
 import { MAX_ROWS, updateManyTransactions } from '../../utils/update-many.js';
+import { accountPayees, ordinaryPayeeNote, transferAdvice } from '../../utils/account-payee.js';
 import { applyRules } from '../../utils/apply-rules.js';
 
 export interface UpdateTransactionInput {
@@ -50,14 +51,7 @@ async function accountAsPayee(
 ): Promise<Error> {
   const row = await findSavedRow(id);
   const accounts = await api.getAccounts();
-  // Actual lets two accounts share a name.
-  const same = payees.filter(
-    (p) => p.transfer_acct && p.name.trim().toLowerCase() === match.name.trim().toLowerCase(),
-  );
-  const targets = same.filter(
-    (p) =>
-      p.transfer_acct !== row?.account && !accounts.find((a) => a.id === p.transfer_acct)?.closed,
-  );
+  const { same, targets } = accountPayees(payees, accounts, match.name, [row?.account]);
   const intro = `"${match.name}" is one of your accounts, not a payee, so nothing was updated.`;
   if (targets.length === 0) {
     return new Error(
@@ -69,12 +63,9 @@ async function accountAsPayee(
   if (row?.transferId && targets.some((p) => p.id === row.payee)) {
     return new Error(`${intro} This transaction is already a transfer to it.`);
   }
-  const ids = targets.map((p) => `"${p.id}"`).join(' or ');
+  const { ids, after } = transferAdvice(targets);
   return new Error(
-    `${intro} To turn this transaction into a transfer to it, call again with payee: ${ids}. ` +
-      (targets.length > 1 ? 'More than one account has that name, and each id is one of them. ' : '') +
-      'Actual then adds the matching transaction in that account. If that account already has ' +
-      'its own, delete that one first or it will be there twice.',
+    `${intro} To turn this transaction into a transfer to it, call again with payee: ${ids}. ${after}`,
   );
 }
 
@@ -117,6 +108,7 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
 
   const updates: Record<string, unknown> = {};
   const changes: string[] = [];
+  let note: string | null = null;
 
   if (input.amount !== undefined) {
     updates.amount = amountToCents(input.amount);
@@ -146,6 +138,11 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     // Before a payee that does not exist is created.
     if (typeof input.category === 'string') {
       await requireCategoryKept(input.transaction_id, 'set', payee?.transfer_acct ?? null);
+    }
+    // An existing payee, so nothing is created if these reads fail.
+    if (payee && payee.id !== wanted) {
+      const row = await findSavedRow(input.transaction_id);
+      note = row && (await ordinaryPayeeNote(wanted, [row.account], false));
     }
     updates.payee = payee?.id ?? (await api.createPayee({ name: wanted }));
     changes.push(`Payee → ${payee?.name || wanted}`);
@@ -181,7 +178,11 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   await updatePreservingChildAmount(input.transaction_id, updates);
   await syncNow();
 
-  return [`Transaction ${input.transaction_id} updated:`, ...changes.map((c) => `  ${c}`)];
+  return [
+    `Transaction ${input.transaction_id} updated:`,
+    ...changes.map((c) => `  ${c}`),
+    ...(note ? ['', note] : []),
+  ];
 }
 
 /** What the tool takes: one id, a list that gets the same change, or rules to apply. */
