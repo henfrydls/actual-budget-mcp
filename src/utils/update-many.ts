@@ -1,5 +1,6 @@
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../connection.js';
+import { ordinaryPayeeNote } from './account-payee.js';
 import { describeError } from './errors.js';
 import { formatTable } from './formatters.js';
 import { keepsNoCategory } from './kept-category.js';
@@ -234,15 +235,26 @@ export async function updateManyTransactions(input: UpdateManyInput): Promise<Up
 
   const rows = ids.map((id) => saved.get(id)!);
   const pending = rows.filter((row) => !changes.every((c) => c.has(row)));
+  // Also when there is nothing to change: these may be rows that were meant to
+  // be transfers and got the ordinary payee before.
+  const note = await ordinaryPayeeNote(
+    input.payee,
+    rows.map((row) => row.account),
+    true,
+  );
+  const noted = note === null ? [] : ['', note];
   if (pending.length === 0) {
     return {
-      lines: [`Nothing to update: all ${ids.length} already have these values.`],
+      lines: [`Nothing to update: all ${ids.length} already have these values.`, ...noted],
       failed: false,
     };
   }
-  if (!input.confirm) return { lines: [preview(rows, pending, changes)], failed: false };
+  if (!input.confirm) {
+    return { lines: [preview(rows, pending, changes), ...noted], failed: false };
+  }
 
-  return await write(pending, changes, rows.length - pending.length);
+  const outcome = await write(pending, changes, rows.length - pending.length);
+  return { ...outcome, lines: [...outcome.lines, ...noted] };
 }
 
 async function write(

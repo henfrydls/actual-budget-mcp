@@ -142,6 +142,53 @@ describe.skipIf(skip)('update_transaction with one transaction_id', () => {
       expect((await update(row.id, { payee: 'Savings' })).isError).toBe(false);
       expect((await rows())[0]).toMatchObject({ payee: shop, transfer_id: null });
     }, 60_000);
+
+    it('says so when it did, and gives the id that makes the transfer', async () => {
+      const shop = await api.createPayee({ name: 'Savings' });
+      const row = await add();
+
+      const reply = await update(row.id, { payee: ' savings ' });
+
+      expect(reply.isError).toBe(false);
+      expect(reply.text).toMatch(/both an ordinary payee and one of your accounts.*not a transfer/);
+      expect((await rows())[0]).toMatchObject({ payee: shop, transfer_id: null });
+      const payee = /call again with payee: "([^"]+)"/.exec(reply.text)![1];
+      const moved = await update(row.id, { payee });
+      expect(moved.text).not.toMatch(/Note:/);
+      expect(await rows(savings)).toMatchObject([{ amount: 1000, transfer_id: row.id }]);
+    }, 60_000);
+
+    it('says nothing when the ordinary payee was given by id, or no account has the name', async () => {
+      const shop = await api.createPayee({ name: 'Savings' });
+      const row = await add();
+
+      for (const payee of [shop, 'Shop', 'Brand new']) {
+        const reply = await update(row.id, { payee });
+        expect(reply.isError).toBe(false);
+        expect(reply.text).not.toMatch(/Note:/);
+      }
+    }, 60_000);
+
+    it('leaves its own account and closed ones out of what it says', async () => {
+      await api.addTransactions(old, [{ date: DATE, amount: 500, payee_name: 'Shop' }] as never);
+      await api.closeAccount(old, savings);
+      const other = await api.createAccount({ name: 'Checking' } as never, 0);
+      await api.createPayee({ name: 'Old' });
+      await api.createPayee({ name: 'Checking' });
+      const row = await add();
+
+      const closed = await update(row.id, { payee: 'Old' });
+      const twin = await update(row.id, { payee: 'Checking' });
+      expect([closed.isError, twin.isError]).toEqual([false, false]);
+      expect(closed.text).not.toMatch(/Note:/);
+      expect(twin.text).toContain(`call again with payee: "${await payeeOf(other)}".`);
+      expect(twin.text).not.toContain(await payeeOf(checking));
+
+      await api.deleteAccount(other);
+      const own = await update(row.id, { payee: 'Checking' });
+      expect(own.isError).toBe(false);
+      expect(own.text).not.toMatch(/Note:/);
+    }, 60_000);
   });
 
   describe('cleared (#342)', () => {
