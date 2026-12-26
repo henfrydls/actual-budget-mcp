@@ -1,5 +1,112 @@
 # Changelog
 
+## 0.14.0
+
+One call can now make the same change to up to 100 transactions, or apply your
+saved rules to transactions already in the budget. Rules can be edited without
+deleting them, an Actual API key works as the credential, and several changes
+that were reported as done and were not are now refused.
+
+### Edit many transactions at once (#298, #340)
+
+`update_transaction` takes `transaction_ids`, a list, and gives all of them
+the same payee, category, notes or cleared. The first call shows each
+transaction, what it has now and what it would have. Nothing is written until
+the call is repeated with `confirm: true`.
+
+If one of them cannot take the change, none is written and the reply says
+which and why. If the write itself fails half way, the reply lists which ones
+have the change and which do not. The amount and the date cannot be changed in
+a list, and neither can the payee of a transfer.
+
+With a single `transaction_id` there is still no preview.
+
+### Apply rules to transactions you already have (#301, #347)
+
+Actual runs rules on new transactions. `update_transaction` can now run them on
+old ones: `apply_rules` takes the id of a rule, or `all`, and the transactions
+are chosen by id, by account or by dates.
+
+- The first call is a preview, and it says how many categories, payees and
+  notes would be replaced. It ends with a code that `confirm: true` has to
+  repeat. If the transactions or the result changed in between, nothing is
+  written and a new preview comes back.
+- It writes the payee, category, notes and cleared, and nothing else.
+- Splits, transfers, reconciled transactions and those of a schedule are left
+  as they are, and the reply lists them.
+- Rules that do something else, such as setting the amount or adding text to
+  the notes, are not applied. The reply says why.
+- With more than 100 transactions to change, it asks you to choose fewer.
+
+### Change a rule without deleting it (#225, #345)
+
+`update_rule` is a new tool. It takes the id of a rule and only the parts that
+change, and the rule keeps its id and its stage. It works on rules with one
+condition and one action, and not on the rule of a schedule. The `chat`
+toolset does not include it.
+
+### Actual API keys (#325, #348)
+
+`ACTUAL_SESSION_TOKEN` also takes an API key, which Actual 26.12 and newer can
+create for the budgets you choose. The README says how to create one and what
+bank sync needs. Passwords and session tokens work as before.
+
+Actual has a known problem with keys (actualbudget/actual#10062): when a budget
+is opened seven days or more after it was last uploaded or downloaded in full,
+the key's session is dropped and syncing stops. When that happens, this server
+signs in again with the same key by itself. This was tested by changing the
+date in the local copy, not by waiting a week.
+
+A key that is refused, has no access to the budget or was put in
+`ACTUAL_PASSWORD` gets a message of its own.
+
+### Changes that Actual does not make are refused
+
+These were reported as done, or did something other than what was asked. Each
+one now says why and writes nothing:
+
+- Setting a category on the parent of a split, or on a transfer between two
+  accounts on the same side of the budget (#336, #339).
+- Renaming the payee that belongs to an account. `update_account` is what
+  renames it (#337, #339).
+- A transfer from an account to itself (#338, #339).
+- `update_transaction` with the name of one of your accounts as the payee, when
+  no other payee has that name. It created a second payee with that name and
+  linked nothing. The reply gives the id that does make the transfer (#341,
+  #343). When an ordinary payee has the same name, that one is used as before,
+  and the reply now says that it is not a transfer and gives the id that makes
+  one (#351).
+- `cleared: false` on a reconciled transaction, and a change of `cleared` on
+  one part of a split (#342, #343).
+
+These replies are marked `isError`. If one field of the call is refused, the
+others in it are not saved either.
+
+### Credentials in what the server prints (#348)
+
+When a sign-in is answered with status 200 and an error, the Actual library
+prints the whole request, password included. That went to the server's log, and
+to the terminal with `--verify` and `npm run test:connection`. It was
+reproduced with a fake server and has not been seen from a real one, and it was
+not new in this version.
+
+The configured password, session token and encryption password are now taken
+out of what is printed, as long as they have at least 4 characters. API keys
+are also taken out of error messages.
+
+### What a client can notice
+
+- There are 45 tools, one more than before. `tools/list` is 42.4 KiB, up from
+  38.8. The `chat` toolset still has 18 tools and is 18.9 KiB, up from 17.4.
+- `transaction_id` is no longer marked as required in `update_transaction`,
+  because a list can take its place. Sending neither is refused.
+- Eight tool descriptions say more about what the tool does with repeated
+  names, transfers and missing categories (#334, #335).
+
+### Thanks
+
+@passabilities asked for editing many transactions at once (#298) and running rules on existing ones (#301).
+
 ## 0.13.0
 
 The server moves to version 2 of the MCP SDK and speaks protocol revision

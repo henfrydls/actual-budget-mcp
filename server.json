@@ -2,13 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.henfrydls/actual-budget-mcp",
   "title": "Actual Budget",
-  "description": "Actual Budget over stdio or HTTP: several budgets, read-only mode, and deletes that preview first.",
+  "description": "Personal finance with Actual Budget: stdio or HTTP, read-only mode, and deletes that preview first.",
   "repository": {
     "url": "https://github.com/henfrydls/actual-budget-mcp.git",
     "source": "github",
     "id": "henfrydls/actual-budget-mcp"
   },
-  "version": "0.13.0",
+  "version": "0.14.0",
   "websiteUrl": "https://actual-mcp.henfrydls.com",
   "icons": [
     {
@@ -23,7 +23,7 @@
     {
       "registryType": "npm",
       "identifier": "actual-budget-mcp",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -139,7 +139,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/henfrydls/actual-budget-mcp:0.13.0",
+      "identifier": "ghcr.io/henfrydls/actual-budget-mcp:0.14.0",
       "transport": {
         "type": "stdio"
       },

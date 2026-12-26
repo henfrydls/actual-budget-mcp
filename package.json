@@ -1,7 +1,7 @@
 {
   "name": "actual-budget-mcp",
-  "version": "0.13.0",
-  "description": "MCP server for Actual Budget: one budget or several, over stdio or HTTP with separate read and write tokens, read-only mode, and previews before deletes",
+  "version": "0.14.0",
+  "description": "MCP server for personal finance with Actual Budget: one budget or several, over stdio or HTTP with separate read and write tokens, read-only mode, and previews before deletes",
   "mcpName": "io.github.henfrydls/actual-budget-mcp",
   "type": "module",
   "bin": {
