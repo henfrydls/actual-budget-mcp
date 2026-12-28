@@ -78,6 +78,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          # Only for the version label: without it the label takes the name of the
+          # git tag, with its v.
+          tags: type=semver,pattern={{version}}
 
       # Without a tag, so nobody can pull it by name yet. The job below gives
       # both platforms their tags at once, and only if both got this far.
