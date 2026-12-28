@@ -287,6 +287,8 @@ export function registerGetSchedules(server: Registrar): void {
           if (latest === undefined && soonest === undefined) {
             notes.push(`nothing posted in the last ${POSTED_WINDOW_DAYS} days`);
           }
+          // What `update_transaction` takes to link one, for the ones with no name.
+          notes.push(`id: ${row.id}`);
           lines.push(`  ${notes.join('; ')}`);
         }
 

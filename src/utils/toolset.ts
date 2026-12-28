@@ -23,7 +23,7 @@ export type Toolset = 'chat' | 'full';
 
 /**
  * The everyday set: reading, recording, categorising, and moving budgeted
- * money. 18 tools, 18.9 KiB, measured the same way as the figure above.
+ * money. 18 tools, 19.0 KiB, measured the same way as the figure above.
  *
  * What is out of it is set-up and repair: creating and deleting accounts,
  * categories, groups, payees and rules, `reconcile_currency_residual` and

@@ -367,7 +367,10 @@ describe.skipIf(skip)('listing real schedules (#150)', () => {
     expect(text).toContain('Checking / Landlord');
     // No payee on that one, so the account stands alone.
     expect(text).toMatch(/Savings\n/);
-    expect(text, 'no uuid should reach the reply').not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+    // The id of the schedule itself is there on purpose, once per schedule (#297).
+    const rest = text.replace(/; id: [0-9a-f-]{36}$/gm, '');
+    expect(rest).not.toBe(text);
+    expect(rest, 'no other uuid should reach the reply').not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
 
   it('says a schedule whose day has passed and is unpaid is late', async () => {

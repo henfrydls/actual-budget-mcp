@@ -14,6 +14,7 @@ import { clearedRefusal } from '../../utils/kept-cleared.js';
 import { findSavedRow } from '../../utils/write-marker.js';
 import { MAX_ROWS, updateManyTransactions } from '../../utils/update-many.js';
 import { accountPayees, ordinaryPayeeNote, transferAdvice } from '../../utils/account-payee.js';
+import { linkRefusal, linkedTo, otherSideNote, resolveSchedule, scheduleLabel } from '../../utils/schedule-link.js';
 import { applyRules } from '../../utils/apply-rules.js';
 
 export interface UpdateTransactionInput {
@@ -25,6 +26,8 @@ export interface UpdateTransactionInput {
   date?: string;
   notes?: string;
   cleared?: boolean;
+  /** A name or id, or null to unlink the transaction. */
+  schedule?: string | null;
 }
 
 /** Refuse a value of `cleared` that Actual would not keep, or should not (#342). */
@@ -35,6 +38,27 @@ async function requireClearedKept(id: string, cleared: boolean): Promise<void> {
   }
   const why = clearedRefusal(row, cleared);
   if (why !== null) throw new Error(`Transaction ${id} ${why}. Nothing was updated.`);
+}
+
+/** The schedule to link to and what to say about it, or a refusal (#297). */
+async function readLink(
+  id: string,
+  schedule: string | null,
+): Promise<{ schedule: string | null; change: string; moves: boolean }> {
+  const target = schedule === null ? null : await resolveSchedule(schedule);
+  const row = await findSavedRow(id);
+  if (!row) {
+    throw new Error(`Transaction ${id} could not be read just now, so nothing was updated.`);
+  }
+  const why = linkRefusal(row, target?.id ?? null);
+  if (why !== null) throw new Error(`Transaction ${id} ${why}. Nothing was updated.`);
+  const moves = row.schedule !== (target?.id ?? null);
+  const was = moves ? `it was linked to ${linkedTo(row) ?? 'none'}` : 'as it already was';
+  return {
+    moves,
+    schedule: target?.id ?? null,
+    change: `Schedule → ${target ? scheduleLabel(target) : 'none'} (${was})`,
+  };
 }
 
 /**
@@ -83,7 +107,15 @@ async function accountAsPayee(
 export async function updateTransactionFields(input: UpdateTransactionInput): Promise<string[]> {
   await ensureConnection();
 
-  const given = [input.amount, input.payee, input.category, input.date, input.notes, input.cleared];
+  const given = [
+    input.amount,
+    input.payee,
+    input.category,
+    input.date,
+    input.notes,
+    input.cleared,
+    input.schedule,
+  ];
   if (given.every((value) => value === undefined)) {
     throw new Error('No fields to update. Provide at least one field to change.');
   }
@@ -105,6 +137,9 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   if (input.cleared !== undefined) {
     await requireClearedKept(input.transaction_id, input.cleared);
   }
+
+  const link =
+    input.schedule === undefined ? null : await readLink(input.transaction_id, input.schedule);
 
   const updates: Record<string, unknown> = {};
   const changes: string[] = [];
@@ -173,14 +208,21 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     changes.push(`Cleared → ${input.cleared}`);
   }
 
+  if (link !== null) {
+    updates.schedule = link.schedule;
+    changes.push(link.change);
+  }
+
   // #25/#44: the guard that preserves a sub-transaction's amount lives in
   // updatePreservingChildAmount so every write path shares it.
   await updatePreservingChildAmount(input.transaction_id, updates);
+  const otherSide = link?.moves ? await otherSideNote(input.transaction_id, link.schedule) : null;
   await syncNow();
 
   return [
     `Transaction ${input.transaction_id} updated:`,
     ...changes.map((c) => `  ${c}`),
+    ...(otherSide ? ['', otherSide] : []),
     ...(note ? ['', note] : []),
   ];
 }
@@ -200,7 +242,16 @@ interface ToolInput extends Omit<UpdateTransactionInput, 'transaction_id'> {
 async function runRules(input: ToolInput): Promise<{ lines: string[]; failed: boolean }> {
   const { apply_rules, transaction_ids, account, start_date, end_date, confirm, preview_code } =
     input;
-  const own = ['transaction_id', 'amount', 'payee', 'category', 'date', 'notes', 'cleared'] as const;
+  const own = [
+    'transaction_id',
+    'amount',
+    'payee',
+    'category',
+    'date',
+    'notes',
+    'cleared',
+    'schedule',
+  ] as const;
   const extra = own.filter((name) => input[name] !== undefined);
   if (extra.length > 0) {
     throw new Error(
@@ -277,6 +328,11 @@ export function registerUpdateTransaction(server: Registrar): void {
         .describe('New date (YYYY-MM-DD or "today", "yesterday")'),
       notes: z.string().optional().describe('New notes'),
       cleared: z.boolean().optional().describe('Whether the transaction is cleared'),
+      schedule: z
+        .string()
+        .nullable()
+        .optional()
+        .describe('Name or ID of the schedule to link to, or null to unlink'),
       apply_rules: z
         .string()
         .optional()
