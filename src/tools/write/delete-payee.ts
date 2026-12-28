@@ -2,6 +2,7 @@ import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
+import { mergePayeeGuarded } from '../../utils/payee-merge.js';
 import { resolvePayeeId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
 import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
@@ -13,6 +14,7 @@ const ALL_TIME_END = '9999-12-31';
 
 export interface DeletePayeeInput {
   payee: string;
+  merge_into?: string;
   confirm?: boolean;
   confirm_name?: string;
 }
@@ -28,6 +30,9 @@ export async function deletePayeeGuarded(
   input: DeletePayeeInput,
 ): Promise<DeletionOutcome> {
   await ensureConnection();
+  if (input.merge_into !== undefined) {
+    return await mergePayeeGuarded({ ...input, merge_into: input.merge_into });
+  }
   const payeeId = await resolvePayeeId(input.payee);
 
   const payees = await api.getPayees();
@@ -87,10 +92,12 @@ export async function deletePayeeGuarded(
 export function registerDeletePayee(server: Registrar): void {
   server.tool(
     'delete_payee',
-    'Delete a payee. Destructive and irreversible: the first call only previews, and ' +
-      "deleting requires confirm: true plus confirm_name set to the payee's exact name.",
+    'Delete a payee, or merge it into another one with merge_into, which gets its transactions, ' +
+      'rules and schedules. Destructive and irreversible: the first call only previews, and ' +
+      "going ahead requires confirm: true plus confirm_name set to the payee's exact name.",
     {
       payee: z.string().describe('Payee name or ID to delete'),
+      merge_into: z.string().optional().describe('Merge it into this payee: name or ID of the one that stays'),
       confirm: z
         .boolean()
         .optional()
@@ -100,7 +107,7 @@ export function registerDeletePayee(server: Registrar): void {
         .optional()
         .describe("The payee's exact name, echoed back as a safeguard."),
     },
-    { title: 'Delete payee', readOnlyHint: false, destructiveHint: true },
+    { title: 'Delete or merge payee', readOnlyHint: false, destructiveHint: true },
     async input =>
       // Deleting a payee rewrites the transactions that referenced it (#111).
       queueTransactionWrite(async () => {

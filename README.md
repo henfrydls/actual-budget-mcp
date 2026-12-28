@@ -930,7 +930,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 42.4 KiB to 50.5 KiB of tool descriptions, which is 8.1 KiB
+full set goes from 42.7 KiB to 50.7 KiB of tool descriptions, which is 8.1 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1072,7 +1072,7 @@ real client for `tools/list`:
 
 | `ACTUAL_TOOLSET` | Tools | `tools/list` |
 |---|---|---|
-| `full` (default) | 45 | 42.4 KiB |
+| `full` (default) | 45 | 42.7 KiB |
 | `chat` | 18 | 18.9 KiB |
 | `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.7 KiB |
 | `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.3 KiB |
@@ -1246,7 +1246,7 @@ than one budget, so it is not counted here: see
 |------|-------------|----------------|
 | `create_payee` | Create a new payee | "Create a payee called Netflix" |
 | `update_payee` | Rename a payee | "Rename Netflix to Netflix Premium" |
-| `delete_payee` | Delete a payee (previews first, see [Safety](#safety)) | "Delete the Netflix Premium payee" |
+| `delete_payee` | Delete a payee, or merge it into another (previews first, see [Safety](#safety)) | "Merge the payee Amazon Mktp into Amazon" |
 | `create_rule` | Create a transaction rule | "Create a rule: when the payee is Amazon, set category to Shopping" |
 | `update_rule` | Change part of a rule, keeping its id | "Make that rule set Groceries instead" |
 | `delete_rule` | Delete a rule (previews first, see [Safety](#safety)) | "Delete that rule" |
@@ -1258,7 +1258,7 @@ than one budget, so it is not counted here: see
 
 **update_payee** - `payee` (required): name or ID | `name` (required): new name
 
-**delete_payee** - `payee` (required): name or ID | `confirm` + `confirm_name` (required to delete). The payee that stands for one of your accounts is refused: Actual uses it for transfers
+**delete_payee** - `payee` (required): name or ID | `merge_into` (optional): the payee it is merged into, which gets its transactions, rules and schedules | `confirm` + `confirm_name` (required to delete or merge), with the name of the one that goes away. A merge cannot be undone, and both payees go by ID or by whole name. The preview says how much moves, and names the rules that would contradict each other and the saved filters, reports and dashboard widgets that would find other transactions, because Actual does not update them. The payee that stands for one of your accounts is refused: Actual uses it for transfers
 
 **create_rule** - `condition_field` (required): payee, payee_name, category, category_group, account, amount, notes, imported_payee | `condition_op` (required): is, isNot, oneOf, notOneOf, contains, gt, lt, etc., where oneOf and notOneOf take a list, on payee, category, category_group, account, payee_name and imported_payee only | `condition_value` (required): for payee or category, a name or ID | `action_field` (required): category, payee, notes, account | `action_value` (required): for payee, category or account, a name or ID that already exists. Setting `account` moves the transaction, which a later import of the same movement does not recognise, so a bank sync can leave a duplicate, and a row moved off budget loses its category | `stage` (optional). `contains`, `doesNotContain` and `matches` are refused on payee, category, category_group and account: Actual stores those as ids, so the comparison runs against the id and the rule fires on the wrong transactions. For text, `imported_payee` holds the text the row arrived with, from your bank or from whoever created it here, and it is the one that catches the first charge from a shop you have not seen before. `payee_name` compares against the payee's current name, but only once that payee exists, so it misses that first charge. Measured both ways. `get_rules` reads every id field back as a name, lists included, and marks any rule already saved the other way, as well as any holding a name where an id belongs, which never fires.
 
@@ -1403,11 +1403,11 @@ Compared with other Actual Budget MCP servers, as of December 2026:
 
 Read from the source of [s-stefanov/actual-mcp](https://github.com/s-stefanov/actual-mcp) 1.15.1, its fork [amin3mej/actual-mcp](https://github.com/amin3mej/actual-mcp) 1.16.1, [agigante80/actual-mcp-server](https://github.com/agigante80/actual-mcp-server) 0.47.1 and [EllaMaxine/actual-budget-mcp](https://github.com/EllaMaxine/actual-budget-mcp) 1.0.3. If a row is out of date, [open an issue](https://github.com/henfrydls/actual-budget-mcp/issues).
 
-Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), merging payees ([#149](https://github.com/henfrydls/actual-budget-mcp/issues/149)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
+Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
 
 ### When to use the Actual CLI instead
 
-Actual has an official command line tool, [`@actual-app/cli`](https://www.npmjs.com/package/@actual-app/cli). If your agent has a terminal and the CLI already does what you need, it is a good choice. It also covers things this server does not, like creating schedules and merging payees.
+Actual has an official command line tool, [`@actual-app/cli`](https://www.npmjs.com/package/@actual-app/cli). If your agent has a terminal and the CLI already does what you need, it is a good choice. It also covers things this server does not, like creating schedules.
 
 This server helps in two cases:
 

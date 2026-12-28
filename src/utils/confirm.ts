@@ -9,6 +9,10 @@ export interface ConfirmationRequest {
   subject: string;
   /** Lines describing what would be lost. Already indented by the caller. */
   losses: string[];
+  /** The first line, when what is confirmed is not a plain delete. */
+  opening?: string;
+  /** What confirming does, after "To really". `delete it` when left out. */
+  action?: string;
   /** The caller's confirmation arguments. */
   input: ConfirmationInput;
   /**
@@ -93,14 +97,14 @@ export function requireConfirmation(request: ConfirmationRequest): ConfirmationO
       : `  confirm: true, confirm_name: "${confirmName}"`;
 
   const lines = [
-    'Nothing was deleted. Review what this would destroy:',
+    request.opening ?? 'Nothing was deleted. Review what this would destroy:',
     `  ${subject}`,
     ...losses,
   ];
   if (alternative) {
     lines.push('', alternative);
   }
-  lines.push('', 'To really delete it, call again with:', retry);
+  lines.push('', `To really ${request.action ?? 'delete it'}, call again with:`, retry);
 
   return { confirmed: false, lines };
 }
