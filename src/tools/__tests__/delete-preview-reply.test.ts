@@ -99,6 +99,10 @@ describe.each(CASES)('$tool: which replies are errors', ({ register, remove, arg
     for (const fn of CASES.map((c) => c.remove)) {
       vi.mocked(api[fn]).mockReset().mockResolvedValue((fn === 'deleteRule' ? true : undefined) as never);
     }
+    // It goes, as in Actual: the tool reads the payees again to check.
+    vi.mocked(api.deletePayee).mockImplementation(async () => {
+      vi.mocked(api.getPayees).mockResolvedValue([]);
+    });
   });
 
   it('answers the preview as an ordinary result', async () => {

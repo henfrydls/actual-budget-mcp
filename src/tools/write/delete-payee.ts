@@ -34,6 +34,15 @@ export async function deletePayeeGuarded(
   const found = payees.find((x) => x.id === payeeId);
   const payeeName = found?.name || input.payee;
 
+  // Measured: Actual leaves this one where it is and answers nothing, so the
+  // reply said "deleted" about a payee that was still there.
+  if (found?.transfer_acct) {
+    throw new Error(
+      `"${payeeName}" is the payee that stands for your account of that name. Actual uses it for ` +
+        'transfers, and it cannot be deleted on its own, so nothing was deleted.',
+    );
+  }
+
   const accounts = await api.getAccounts();
   let affected = 0;
   for (const account of accounts) {
@@ -57,6 +66,21 @@ export async function deletePayeeGuarded(
   await api.deletePayee(payeeId);
   await syncNow();
 
+  // Read back, because Actual says nothing when it does not delete one. A read
+  // that fails is not a delete that failed.
+  const left = await api.getPayees().catch(() => null);
+  if (left === null) {
+    return {
+      deleted: true,
+      lines: [`Payee "${payeeName}" was sent for deletion, but the payees could not be read to check it.`],
+    };
+  }
+  if (left.some((x) => x.id === payeeId)) {
+    return {
+      deleted: false,
+      lines: [`Payee "${payeeName}" could not be deleted: it is still in the budget.`],
+    };
+  }
   return { deleted: true, lines: [`Payee "${payeeName}" deleted.`] };
 }
 
