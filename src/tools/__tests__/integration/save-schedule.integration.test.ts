@@ -215,6 +215,26 @@ describe.skipIf(skip)('save_schedule', () => {
       expect((await get('Gym')).next_date).toBe(day(0));
     });
 
+    it('says that the payee was created when the schedule could not be', async () => {
+      const engine = testInternal();
+      const real = engine.send.bind(engine) as (...args: unknown[]) => Promise<unknown>;
+      const spy = vi.spyOn(engine, 'send').mockImplementation(((order: string, args: unknown) =>
+        order === 'schedule/create' ? Promise.reject(new Error('disk full')) : real(order, args)) as never);
+      try {
+        const args = { name: 'Gym', amount: -20, date: day(1), confirm: true };
+        const reply = await call('save_schedule', { ...args, payee: 'New Gym' });
+        expect(reply.isError).toBe(true);
+        expect(reply.text).toMatch(/disk full.*not saved, but the payee "New Gym" was created/);
+        // With a payee that was there, there is nothing else to say.
+        const plain = await call('save_schedule', { ...args, payee: 'Landlord' });
+        expect(plain.text).toBe('Error: disk full');
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await api.getPayees()).filter((p) => p.name === 'New Gym')).toHaveLength(1);
+      expect(await all()).toEqual([]);
+    });
+
     it('names the active one with the same payee and account, and still creates', async () => {
       await rent();
       const { id } = await get('Rent');
@@ -346,6 +366,22 @@ describe.skipIf(skip)('save_schedule', () => {
       } finally {
         spy.mockRestore();
       }
+    });
+
+    it('changes one by its id: with no name, or as a reply said', async () => {
+      const id = (await raw('', day(5))) as string;
+      const byId = async (wanted: string) => (await all()).find((s) => s.id === wanted)!;
+      expect((await byId(id)).name).toBeNull();
+      expect(await preview({ schedule: id, amount: -20 })).toContain(`(unnamed, ${id})`);
+      await save({ schedule: id, amount: -20 });
+      expect(await byId(id)).toMatchObject({ amount: -2000, name: null });
+
+      await rent();
+      const taken = await call('save_schedule', { name: 'rent', amount: -1, date: day(1) });
+      const said = /pass schedule: "([^"]+)"/.exec(taken.text)![1];
+      await save({ schedule: said, amount: -30 });
+      expect((await get('Rent')).amount).toBe(-3000);
+      expect(await all()).toHaveLength(2);
     });
 
     it('changes the amount between about, exact and a range', async () => {
