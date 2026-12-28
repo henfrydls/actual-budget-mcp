@@ -49,7 +49,32 @@ describe('deletePayeeGuarded', () => {
     expect(result.lines.join('\n')).toContain('2');
   });
 
+  const confirmed = { payee: 'Supermarket', confirm: true, confirm_name: 'Supermarket' };
+
+  it('does not say it was deleted when it is still there', async () => {
+    const result = await deletePayeeGuarded(confirmed);
+
+    expect(api.deletePayee).toHaveBeenCalledWith('p1');
+    expect(result).toEqual({
+      deleted: false,
+      lines: ['Payee "Supermarket" could not be deleted: it is still in the budget.'],
+    });
+  });
+
+  it('does not call it a failure when only the check could not be read', async () => {
+    vi.mocked(api.deletePayee).mockImplementation(async () => {
+      vi.mocked(api.getPayees).mockRejectedValue(new Error('database is locked'));
+    });
+    const result = await deletePayeeGuarded(confirmed);
+
+    expect(result.deleted).toBe(true);
+    expect(result.lines[0]).toMatch(/could not be read to check it/);
+  });
+
   it('deletes once confirmed with the exact name', async () => {
+    vi.mocked(api.deletePayee).mockImplementation(async () => {
+      vi.mocked(api.getPayees).mockResolvedValue([]);
+    });
     const result = await deletePayeeGuarded({
       payee: 'Supermarket',
       confirm: true,
