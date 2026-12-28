@@ -276,7 +276,7 @@ cd actual-budget-mcp
 npm install
 cp .env.example .env   # Edit with your credentials
 npm run build
-npm run test:connection # Verify it works
+npm run test:connection # Signs in as the server would, and says with which variable
 ```
 
 ### Verify your setup

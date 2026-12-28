@@ -19,10 +19,13 @@ describe.skipIf(!BUILT)('the output of a failed connection check', () => {
   let server: Server;
   let url: string;
   let home: string;
+  /** What came as the session of each request. */
+  const sessions: unknown[] = [];
 
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), 'cli-secrets-'));
     server = createServer((req, res) => {
+      sessions.push(req.headers['x-actual-token']);
       req.resume();
       req.on('end', () => {
         res.setHeader('content-type', 'application/json');
@@ -38,7 +41,7 @@ describe.skipIf(!BUILT)('the output of a failed connection check', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  function run(args: string[], password: string): Promise<{ out: string; err: string }> {
+  function run(args: string[], password: string, token = ''): Promise<{ out: string; err: string }> {
     return new Promise((done, fail) => {
       const child = spawn(process.execPath, args, {
         env: {
@@ -48,7 +51,7 @@ describe.skipIf(!BUILT)('the output of a failed connection check', () => {
           ACTUAL_SERVER_URL: url,
           ACTUAL_BUDGET_ID: 'budget-1',
           ACTUAL_PASSWORD: password,
-          ACTUAL_SESSION_TOKEN: '',
+          ACTUAL_SESSION_TOKEN: token,
         },
       });
       let out = '';
@@ -72,5 +75,22 @@ describe.skipIf(!BUILT)('the output of a failed connection check', () => {
     expect(out).toContain('"password": "***"');
     expect(out).not.toContain(mark);
     expect(err).not.toContain(mark);
+  });
+
+  it.each([
+    ['--verify', ['dist/index.js', '--verify']],
+    ['the connection test', ['dist/test-connection.js']],
+  ])('%s shows neither the credential nor the password beside it', async (_name, args) => {
+    for (const token of ['plainT0ken', `actual_${'k'.repeat(43)}`]) {
+      const { out, err } = await run(args, 'plainPassw0rd', token);
+
+      // It got as far as using the credential, and failed.
+      expect(sessions).toContain(token);
+      expect(err).toMatch(/Connection failed|Error:/);
+      for (const secret of [token, 'plainPassw0rd']) {
+        expect(out).not.toContain(secret);
+        expect(err).not.toContain(secret);
+      }
+    }
   });
 });

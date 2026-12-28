@@ -645,7 +645,22 @@ export async function reauthenticate(): Promise<Reauthentication> {
   return reauthenticating;
 }
 
-export async function ensureConnection(): Promise<void> {
+const NO_CREDENTIAL =
+  'Could not authenticate with the Actual Budget server. ' +
+  'Your server requires a password but ACTUAL_PASSWORD is not set, and neither is ' +
+  'ACTUAL_SESSION_TOKEN. Set one of them where you configured this server: your MCP client ' +
+  'config, or .env if you installed from source.';
+
+/**
+ * Sign in and open the budget, once per process.
+ *
+ * `afterSignIn` runs between the two, when this call is the one that connects.
+ * The connection test lists the budgets there, which is what helps when the
+ * budget id is the wrong part (#349).
+ */
+export async function ensureConnection(
+  options: { afterSignIn?: () => Promise<void> } = {},
+): Promise<void> {
   if (initialized) return;
 
   if (initializing) {
@@ -746,6 +761,8 @@ export async function ensureConnection(): Promise<void> {
       throw error;
     }
 
+    await options.afterSignIn?.();
+
     // Before the download, because the download is what migrates it.
     await warnIfVersionsDiffer();
 
@@ -788,6 +805,12 @@ export async function ensureConnection(): Promise<void> {
       // missing password. That sent people to check a password for an hour when
       // nothing was listening on the URL.
       if (isNetworkFailure(error, message)) {
+        // Measured on 26.12: with no credential at all, a server that wants
+        // one fails the download with this same code. It has just answered
+        // which version it is, so it is not down (#349).
+        if (!config.password && !config.sessionToken && lastVersionCheck?.kind !== 'unreadable') {
+          throw new Error(NO_CREDENTIAL);
+        }
         throw new Error(unreachableMessage(config.serverURL));
       }
 
@@ -800,13 +823,17 @@ export async function ensureConnection(): Promise<void> {
       if (isAuthError) {
         // An empty error says nothing about the key, so it is passed on.
         if (isApiKey(config.sessionToken)) throw message ? new Error(API_KEY_STOPPED_WORKING) : error;
-        if (!config.password) {
+        if (config.sessionToken) {
+          if (!message) throw error;
           throw new Error(
-            'Could not authenticate with the Actual Budget server. ' +
-            'Your server requires a password but ACTUAL_PASSWORD is not set. ' +
-            'Set ACTUAL_PASSWORD where you configured this server: your MCP client config, or .env \n' +
-            'if you installed from source.',
+            'The Actual server took the session token in ACTUAL_SESSION_TOKEN and then refused ' +
+              'the request for the budget. It may have expired or been closed in between. Generate ' +
+              'a new one and update it where you configured this server. ACTUAL_PASSWORD is not ' +
+              'used while a token is set.',
           );
+        }
+        if (!config.password) {
+          throw new Error(NO_CREDENTIAL);
         }
         throw new Error(
           'Authentication failed with the Actual Budget server. ' +
