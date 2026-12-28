@@ -184,7 +184,7 @@ function findsPayee({ op, value }: Part, payee: Payee): boolean {
     case 'matches':
       return new RegExp(String(value)).test(payee.name);
   }
-  return false;
+  throw new Error(`unknown condition: ${op}`);
 }
 
 function finds(search: Search, payee: Payee): boolean {
@@ -201,48 +201,59 @@ function searchesIn(value: unknown): Search[] {
   return Object.values(value).flatMap(searchesIn);
 }
 
+interface SavedRow {
+  name?: string | null;
+  type?: string;
+  conditions?: Part[] | null;
+  conditions_op?: string | null;
+  meta?: { name?: string } | null;
+}
+
 /**
  * The saved filters, reports and dashboard widgets that find something else
  * after the merge.
  *
  * Measured: the engine does not touch their conditions, while the transactions
- * of `from` become transactions of `to`.
+ * of `from` become transactions of `to`. It also saves conditions that cannot
+ * be evaluated. Those are named, and never stop a merge.
  */
 async function savedSearches(from: Payee, to: Payee) {
-  const read = async (table: string, fields: string[]) =>
-    ((await api.runQuery(api.q(table).select(fields) as never)) as {
-      data: Array<{
-        name?: string | null;
-        type?: string;
-        conditions?: Part[] | null;
-        conditions_op?: string | null;
-        meta?: { name?: string } | null;
-      }>;
-    }).data;
-  const saved = ['name', 'conditions', 'conditions_op'];
-  const all = [
-    ...(await read('transaction_filters', saved)).map((row) => ({ kind: 'filter', row })),
-    ...(await read('custom_reports', saved)).map((row) => ({ kind: 'report', row })),
-    ...(await read('dashboard', ['type', 'meta'])).map((row) => ({ kind: 'dashboard widget', row })),
-  ].map(({ kind, row }) => ({
-    label: `${kind} "${row.name ?? row.meta?.name ?? row.type}"`,
-    searches: searchesIn([
-      { conditions: row.conditions, conditionsOp: row.conditions_op },
-      row.meta,
-    ]),
-  }));
-  const which = (changes: (search: Search) => boolean) =>
-    all.filter(({ searches }) => searches.some(changes)).map(({ label }) => label);
-  return {
-    losing: which((s) => finds(s, from) && !finds(s, to)),
-    // One that asks for `to` gets more too, but that is what a merge is for.
-    gaining: which(
-      (s) =>
-        !finds(s, from) &&
-        finds(s, to) &&
-        s.conditions.some((c) => c.field === 'payee' && /not/i.test(c.op)),
-    ),
+  const losing: string[] = [];
+  const gaining: string[] = [];
+  const unchecked: string[] = [];
+  const check = async (kind: string, table: string, fields: string[]) => {
+    const rows = await api
+      .runQuery(api.q(table).select(fields) as never)
+      .then((result) => (result as { data: SavedRow[] }).data)
+      .catch(() => null);
+    if (!rows) unchecked.push(`all the ${kind}s`);
+    for (const row of rows ?? []) {
+      const label = `${kind} "${row.name ?? row.meta?.name ?? row.type}"`;
+      const searches = searchesIn([
+        { conditions: row.conditions, conditionsOp: row.conditions_op },
+        row.meta,
+      ]);
+      try {
+        const loses = searches.some((s) => finds(s, from) && !finds(s, to));
+        // One that asks for `to` gets more too, but that is what a merge is for.
+        const gains = searches.some(
+          (s) =>
+            !finds(s, from) &&
+            finds(s, to) &&
+            s.conditions.some((c) => c.field === 'payee' && /not/i.test(c.op)),
+        );
+        if (loses) losing.push(label);
+        if (gains) gaining.push(label);
+      } catch {
+        unchecked.push(label);
+      }
+    }
   };
+  const saved = ['name', 'conditions', 'conditions_op'];
+  await check('filter', 'transaction_filters', saved);
+  await check('report', 'custom_reports', saved);
+  await check('dashboard widget', 'dashboard', ['type', 'meta']);
+  return { losing, gaining, unchecked };
 }
 
 /**
@@ -279,7 +290,7 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
   };
   const clashing = clashes(own, from.id, to.id);
   const byName = own.filter((rule) => goesByName(rule, from.name, to.name));
-  const { losing, gaining } = await savedSearches(from, to);
+  const { losing, gaining, unchecked } = await savedSearches(from, to);
   // With one name for both, only the id says which is which.
   const label = (p: Payee) =>
     sameName(from.name.trim(), to.name.trim()) ? `"${p.name}" (${p.id})` : `"${p.name}"`;
@@ -315,6 +326,10 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
       ...list(
         `  These leave out ${goes} today, and start to find the transactions it had:`,
         gaining.map((item) => `  ${item}`),
+      ),
+      ...list(
+        '  These could not be checked, and may find something else after the merge:',
+        unchecked.map((item) => `  ${item}`),
       ),
     ],
     confirmName: from.name,

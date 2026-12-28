@@ -383,6 +383,45 @@ describe.skipIf(skip)('delete_payee with merge_into', () => {
     expect(before).not.toEqual(after);
   });
 
+  it('names the saved searches it cannot check, and merges all the same', async () => {
+    const saved = { broken: ['matches', '('], empty: ['oneOf', null], odd: ['near', old], fine: ['is', old] };
+    for (const [name, [op, value]] of Object.entries(saved)) {
+      const conditions = [{ field: 'payee', op, value }];
+      await send('filter-create', { state: { name, conditions, conditionsOp: 'and' }, filters: [] });
+    }
+    const text = await preview();
+    expect(text).toMatch(/that were of "Old":\n +filter "fine"\n +These could not/);
+    const [, unchecked] = /These could not be checked.*:\n([\s\S]*?)\n\n/.exec(text)!;
+    expect(unchecked.split('\n').map((line) => line.trim()).sort()).toEqual([
+      'filter "broken"',
+      'filter "empty"',
+      'filter "odd"',
+    ]);
+    expect(await merge()).toContain('merged into "Keep"');
+    expect((await api.getPayees()).some((p) => p.id === old)).toBe(false);
+  });
+
+  it.each([
+    ['transaction_filters', 'filter'],
+    ['custom_reports', 'report'],
+    ['dashboard', 'dashboard widget'],
+  ])('merges when %s cannot be read, and says so', async (table, kind) => {
+    const engine = await import('@actual-app/api');
+    const real = engine.runQuery;
+    const spy = vi.spyOn(engine, 'runQuery').mockImplementation((async (query: never) => {
+      if (JSON.stringify(query).includes(`"${table}"`)) throw new Error('locked');
+      return await real(query);
+    }) as never);
+    try {
+      const text = await preview();
+      expect(text).toMatch(new RegExp(`These could not be checked.*:\\n +all the ${kind}s\\n\\n`));
+      await merge();
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await api.getPayees()).some((p) => p.id === old)).toBe(false);
+  });
+
   it('tells two payees of one name apart, and does not warn of an import', async () => {
     const caps = await api.createPayee({ name: 'OLD' } as never);
     await rule([{ field: 'notes', op: 'is', value: 'x' }], [set('payee_name', 'Old')]);
