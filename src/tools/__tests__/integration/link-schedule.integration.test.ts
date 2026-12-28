@@ -18,6 +18,7 @@ import {
   testInternal,
 } from './actual-engine.js';
 import { registerUpdateTransaction } from '../../write/update-transaction.js';
+import { formatDate } from '../../../utils/dates.js';
 import { registerGetSchedules } from '../../read/get-schedules.js';
 
 const skip = process.env.SKIP_ACTUAL_INTEGRATION === '1';
@@ -89,6 +90,7 @@ describe.skipIf(skip)('update_transaction with schedule', () => {
   }, 60_000);
 
   afterAll(async () => {
+    vi.useRealTimers();
     await shutdownTestEngine();
   });
 
@@ -239,10 +241,82 @@ describe.skipIf(skip)('update_transaction with schedule', () => {
     expect(both.text).not.toMatch(/other side/);
   }, 60_000);
 
+  it('counts the ones of a list that are linked already', async () => {
+    const one = await add();
+    const two = await add();
+    await update({ transaction_id: one.id, schedule: 'Rent' });
+    const args = { transaction_ids: [one.id, two.id], schedule: 'Rent' };
+
+    expect((await update(args)).text).toMatch(/change 1 transaction; 1 already has these values/);
+    await update({ ...args, confirm: true });
+    const again = await update(args);
+    expect(again.text).toMatch(/Nothing to update/);
+    expect(again.isError).toBe(false);
+  }, 60_000);
+
+  it('says nothing of the other side of a transfer that is linked already', async () => {
+    const row = await transfer();
+    const args = { transaction_ids: [row.id], schedule: 'Rent', notes: 'June' };
+    expect((await update(args)).text).toMatch(/other side gets the same schedule/);
+
+    await update({ transaction_id: row.id, schedule: 'Rent' });
+    const shown = await update(args);
+    expect(shown.text).toMatch(/This would change 1 transaction/);
+    expect(shown.text).not.toMatch(/other side/);
+  }, 60_000);
+
   it('does not go with apply_rules', async () => {
     const row = await add();
     const reply = await update({ transaction_ids: [row.id], apply_rules: 'all', schedule: 'Rent' });
     expect(reply.isError).toBe(true);
     expect(reply.text).toMatch(/does not go with schedule/);
+  }, 60_000);
+
+  // The README says this, so it has to be known if a new engine changes it.
+  it('lets the daily check of Actual finish a past payment that happens once', async () => {
+    const send = (order: string, args?: object) =>
+      testInternal().send(order as never, args as never) as Promise<unknown>;
+    const plan = async (id: unknown) => {
+      const found = (await api.getSchedules()).find((s) => s.id === id)!;
+      return [found.next_date, found.completed];
+    };
+    const make = (name: string, date: unknown) =>
+      send('schedule/create', {
+        schedule: { name },
+        conditions: [
+          { field: 'date', op: 'isapprox', value: date },
+          { field: 'amount', op: 'isapprox', value: -987654 },
+        ],
+      });
+    const start = new Date();
+    const later = (days: number) =>
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() + days, 12);
+    const past = formatDate(start);
+    const nextWeek = formatDate(later(7));
+    const once = await make('Once', past);
+    const weekly = await make('Weekly', { start: past, frequency: 'weekly' });
+    // Forwards, because the engine refuses a clock that goes back. That is
+    // also why this is the last test of the file.
+    vi.useFakeTimers({ toFake: ['Date'], now: later(5) });
+
+    await send('schedule/force-run-service');
+    expect([await plan(once), await plan(weekly)]).toEqual([[past, false], [past, false]]);
+
+    await api.addTransactions(checking, [
+      { date: past, amount: -1, notes: 'a' },
+      { date: past, amount: -2, notes: 'b' },
+    ] as never);
+    const made = (await api.getTransactions(checking, past, past)) as unknown as Row[];
+    await update({ transaction_id: made[0].id, schedule: 'Once' });
+    await update({ transaction_id: made[1].id, schedule: 'Weekly' });
+    expect([await plan(once), await plan(weekly)]).toEqual([[past, false], [past, false]]);
+
+    await send('schedule/force-run-service');
+    expect([await plan(once), await plan(weekly)]).toEqual([[past, true], [nextWeek, false]]);
+
+    await update({ transaction_ids: made.map((row) => row.id), schedule: null, confirm: true });
+    await send('schedule/force-run-service');
+    expect([await plan(once), await plan(weekly)]).toEqual([[past, true], [nextWeek, false]]);
+    vi.useRealTimers();
   }, 60_000);
 });
