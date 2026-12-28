@@ -112,7 +112,7 @@ describe.skipIf(skip)('delete_payee with merge_into', () => {
     expect(text).toContain('Rules that change to "Keep": 3');
     expect(text).toContain('IF payee is Old THEN set category = Food');
     expect(text).toMatch(/Schedules that change to "Keep": 1\n +Rent/);
-    expect(text).not.toMatch(/different values|go by the name|keep looking/);
+    expect(text).not.toMatch(/different values|go by the name|stop finding|leave out/);
     expect(text).toContain('To really merge them, call again with:\n  confirm: true, confirm_name: "Old"');
 
     const done = await merge();
@@ -204,6 +204,65 @@ describe.skipIf(skip)('delete_payee with merge_into', () => {
     expect(await preview()).toContain('set different values');
   });
 
+  it('sees the same payees in another order, and other stages', async () => {
+    const third = await api.createPayee({ name: 'Third' } as never);
+    await rule([{ field: 'payee', op: 'oneOf', value: [old, third] }], [set('category', food)]);
+    await rule([{ field: 'payee', op: 'oneOf', value: [third, keep] }], [set('category', fun)]);
+    expect(await preview()).toContain('set different values');
+  });
+
+  it('counts rules of different stages, where the last one wins', async () => {
+    await rule([is(keep)], [set('category', fun)]);
+    await api.createRule({
+      stage: 'pre', conditionsOp: 'or', conditions: [is(old)], actions: [set('category', food)],
+    } as never);
+    expect(await preview()).toContain('set different values');
+    await merge();
+    await api.importTransactions(checking, [
+      { account: checking, date: '2026-07-01', amount: -5, payee: keep },
+    ] as never);
+    const [row] = await api.getTransactions(checking, '2026-07-01', '2026-07-01');
+    expect(row.category).toBe(fun);
+  });
+
+  it('looks at how a value is set, and in which part of a split', async () => {
+    const how = (options: object) => ({ op: 'set', field: 'notes', value: 'n', options });
+    await rule([is(old)], [how({ splitIndex: 1 })]);
+    await rule([is(keep)], [how({ splitIndex: 2, template: '{{amount}}' })]);
+    expect(await preview()).not.toContain('set different values');
+    await rule([is(keep)], [how({ splitIndex: 1, template: '{{amount}}' })]);
+    expect(await preview()).toContain('set different values');
+  });
+
+  it('does not mix money in with money out', async () => {
+    const amount = (options: object) => ({ field: 'amount', op: 'gt', value: 5, options });
+    await rule([is(old), amount({ inflow: true })], [set('category', food)]);
+    await rule([is(keep), amount({ outflow: true })], [set('category', fun)]);
+    expect(await preview()).not.toContain('set different values');
+  });
+
+  it('warns of an import when only an account has the name', async () => {
+    await api.createPayee({ name: 'Savings' } as never);
+    const done = await call({
+      payee: 'Savings', merge_into: 'Keep', confirm: true, confirm_name: 'Savings',
+    });
+    expect(done.text).toContain('If an import brings "Savings" again');
+    const count = (await api.getPayees()).length;
+    await api.importTransactions(checking, [
+      { account: checking, date: '2026-07-01', amount: -5, payee_name: 'Savings' },
+    ] as never);
+    expect(await api.getPayees()).toHaveLength(count + 1);
+  });
+
+  it('does not mix rules that need all their conditions with rules that need one', async () => {
+    const note = { field: 'notes', op: 'is', value: 'x' };
+    await rule([is(old), note], [set('category', food)]);
+    await api.createRule({
+      stage: null, conditionsOp: 'or', conditions: [is(keep), note], actions: [set('category', fun)],
+    } as never);
+    expect(await preview()).not.toContain('set different values');
+  });
+
   it('does not call it a disagreement when they do the same, or did it before', async () => {
     await rule([is(old)], [set('category', food)]);
     await rule([is(keep)], [set('category', food)]);
@@ -230,7 +289,7 @@ describe.skipIf(skip)('delete_payee with merge_into', () => {
     expect(text).not.toMatch(/"(third|fourth)"/);
   });
 
-  it('names what was saved with the payee, which the engine leaves behind', async () => {
+  it('names what was saved with the payee, wherever it was saved', async () => {
     const conditions = [is(old)];
     await send('filter-create', { state: { name: 'F1', conditions, conditionsOp: 'and' }, filters: [] });
     await send('filter-create', {
@@ -244,9 +303,14 @@ describe.skipIf(skip)('delete_payee with merge_into', () => {
       type: 'spending-card', width: 4, height: 2, meta: { name: 'W1', conditions },
       dashboard_page_id: pages.data[0].id,
     });
+    await send('dashboard-add-widget', {
+      type: 'formula-card', width: 4, height: 2,
+      meta: { queriesMeta: { all: {}, one: { conditions, conditionsOp: 'and' } } },
+      dashboard_page_id: pages.data[0].id,
+    });
     const text = await preview();
     expect(text).toMatch(
-      /keep looking for "Old" and stop finding anything:\n +filter "F1"\n +report "R1"\n +dashboard widget "W1"/,
+      /stop finding the transactions that were of "Old":\n +filter "F1"\n +report "R1"\n +dashboard widget "W1"\n +dashboard widget "formula-card"/,
     );
     expect(text).not.toContain('F2');
 
@@ -260,6 +324,83 @@ describe.skipIf(skip)('delete_payee with merge_into', () => {
       api.q('transactions').filter({ payee: old }).select('id') as never,
     )) as { data: unknown[] };
     expect(found.data).toEqual([]);
+  });
+
+  it('says of each saved filter what the engine does with it', async () => {
+    const other = await api.createPayee({ name: 'Other' } as never);
+    const on = (op: string, value: unknown) => ({ field: 'payee', op, value });
+    const saved: Array<[string, object[]]> = [
+      ...[
+        on('is', old), on('isNot', old), on('is', keep), on('isNot', keep),
+        on('oneOf', [old, keep]), on('oneOf', [old, other]), on('oneOf', [other]),
+        on('notOneOf', [old]), on('notOneOf', [old, keep]), on('notOneOf', [keep, other]),
+        on('contains', 'OLD'), on('contains', 'ó'), on('contains', 'e'),
+        on('doesNotContain', 'old'), on('doesNotContain', 'zz'),
+        on('matches', 'Old'), on('matches', 'old'), on('matches', '^.'),
+        { field: 'notes', op: 'contains', value: 'n' },
+      ].map((c): [string, object[]] => ['and', [c]]),
+      ['or', [is(old), is(keep)]],
+      ['or', [is(old), is(other)]],
+      ['and', [is(old), { field: 'notes', op: 'contains', value: 'n' }]],
+      ['and', [on('isNot', old), on('isNot', other)]],
+    ];
+    for (const [i, [conditionsOp, conditions]] of saved.entries()) {
+      await send('filter-create', { state: { name: `F${i}.`, conditions, conditionsOp }, filters: [] });
+    }
+    for (const payee of [old, keep, other]) await add(checking, { payee, notes: `n${payee}` });
+    const found = async () => {
+      const each: boolean[] = [];
+      for (const [op, conditions] of saved) {
+        const { filters } = (await send('make-filters-from-conditions', { conditions })) as {
+          filters: object[];
+        };
+        const { data } = (await api.runQuery(
+          api.q('transactions').filter({ [`$${op}`]: filters }).select('notes') as never,
+        )) as { data: Array<{ notes: string }> };
+        each.push(data.some((row) => row.notes === `n${old}`));
+      }
+      return each;
+    };
+
+    const before = await found();
+    // More than the ten that a preview lists, so it is read in two halves.
+    const all = (await api.runQuery(api.q('transaction_filters').select(['id', 'name']) as never)) as {
+      data: Array<{ id: string; name: string }>;
+    };
+    const text = await preview();
+    const [, stop = '', start = ''] =
+      /stop finding([\s\S]*?)These leave out([\s\S]*?)To really/.exec(text) ?? [];
+    await merge();
+    const after = await found();
+    expect(all.data).toHaveLength(saved.length);
+    for (const [i, [op, conditions]] of saved.entries()) {
+      const what = `${op} ${JSON.stringify(conditions)}`;
+      expect(stop.includes(`"F${i}."`), what).toBe(before[i] && !after[i]);
+      expect(start.includes(`"F${i}."`), what).toBe(
+        !before[i] && after[i] && /"op":"(isNot|notOneOf|doesNotContain)"/.test(what),
+      );
+    }
+    expect(before).not.toEqual(after);
+  });
+
+  it('tells two payees of one name apart, and does not warn of an import', async () => {
+    const caps = await api.createPayee({ name: 'OLD' } as never);
+    await rule([{ field: 'notes', op: 'is', value: 'x' }], [set('payee_name', 'Old')]);
+    const args = { payee: old, merge_into: caps };
+    const text = await preview(args);
+    expect(text).toContain(`Merge payee "Old" (${old}) into "OLD" (${caps}).`);
+    expect(text).toContain(`"Old" (${old}) goes away and "OLD" (${caps}) stays.`);
+    expect(text).not.toContain('go by the name');
+    const done = await call({ ...args, confirm: true, confirm_name: 'Old' });
+    expect(done.text).toContain(`"Old" (${old}) merged into "OLD" (${caps})`);
+    expect(done.text).not.toContain('import');
+
+    const count = (await api.getPayees()).length;
+    await api.importTransactions(checking, [
+      { account: checking, date: '2026-07-01', amount: -5, payee_name: 'Old' },
+    ] as never);
+    expect(await api.getPayees()).toHaveLength(count);
+    expect((await api.getTransactions(checking, '2026-07-01', '2026-07-01'))[0].payee).toBe(caps);
   });
 
   it('lists ten rules and says how many more there are', async () => {

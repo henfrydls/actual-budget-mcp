@@ -107,23 +107,32 @@ function merged(parts: Part[], from: string, to: string): string {
   );
 }
 
-/** Whether two rules set the same field to different values. */
+/** Whether two rules set the same thing to different values. */
 function disagree(a: Rule, b: Rule, from: string, to: string): boolean {
   const sets = (rule: Rule) =>
-    rule.actions.filter((action) => action.op === 'set').map((action) => ({
-      field: action.field,
-      value: JSON.stringify([
-        action.field === 'payee' && action.value === from ? to : action.value,
-        action.options ?? null,
-      ]),
-    }));
-  return sets(a).some((x) => sets(b).some((y) => x.field === y.field && x.value !== y.value));
+    rule.actions.filter((action) => action.op === 'set').map((action) => {
+      const { splitIndex = 0, ...how } = (action.options ?? {}) as { splitIndex?: number };
+      return {
+        // The same field of another part of a split is another thing.
+        what: `${splitIndex} ${action.field}`,
+        value: JSON.stringify([
+          action.field === 'payee' && action.value === from ? to : action.value,
+          how,
+        ]),
+      };
+    });
+  return sets(a).some((x) => sets(b).some((y) => x.what === y.what && x.value !== y.value));
 }
 
-/** Pairs of rules that start to match the same transactions and disagree. */
+/**
+ * Pairs of rules that start to match the same transactions and disagree.
+ *
+ * Their stages are not compared: both run whatever the stage, and the last one
+ * wins. With a single condition, neither is whether all or any have to match.
+ */
 function clashes(rules: Rule[], from: string, to: string): Array<[Rule, Rule]> {
   const when = (rule: Rule, source: string) =>
-    [rule.stage ?? 'default', rule.conditionsOp, merged(rule.conditions, source, to)].join();
+    [rule.conditions.length > 1 && rule.conditionsOp, merged(rule.conditions, source, to)].join();
   const pairs: Array<[Rule, Rule]> = [];
   rules.forEach((a, i) => {
     for (const b of rules.slice(i + 1)) {
@@ -134,39 +143,106 @@ function clashes(rules: Rule[], from: string, to: string): Array<[Rule, Rule]> {
   return pairs;
 }
 
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** Whether a rule that goes by the name of the payee tells the two apart. */
 function goesByName(rule: Rule, from: string, to: string): boolean {
+  if (sameName(from, to)) return false;
+  const conditions = rule.conditions.filter((c) => c.field === 'payee_name') as RuleCondition[];
+  const checked = ruleTest({ conditions, conditionsOp: rule.conditionsOp });
   return (
-    rule.actions.some((a) => a.field === 'payee_name' && a.value === from) ||
-    rule.conditions.some((condition) => {
-      if (condition.field !== 'payee_name') return false;
-      const rule = ruleTest({ conditions: [condition as RuleCondition], conditionsOp: 'and' });
-      // One that cannot be checked is shown rather than left out.
-      if (!('test' in rule)) return true;
-      return rule.test({ payee_name: from }) !== rule.test({ payee_name: to });
-    })
+    rule.actions.some((a) => a.field === 'payee_name' && sameName(String(a.value), from)) ||
+    ('test' in checked &&
+      checked.test({ payee_name: from }) !== checked.test({ payee_name: to }))
   );
 }
 
+/** Conditions that were saved together, in a filter, a report or a widget. */
+interface Search {
+  conditions: Part[];
+  conditionsOp?: string | null;
+}
+
+/** Whether a saved condition on the payee finds this one. */
+function findsPayee({ op, value }: Part, payee: Payee): boolean {
+  const plain = (text: unknown) =>
+    String(text).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  switch (op) {
+    case 'is':
+      return value === payee.id;
+    case 'isNot':
+      return value !== payee.id;
+    case 'oneOf':
+      return (value as string[]).includes(payee.id);
+    case 'notOneOf':
+      return !(value as string[]).includes(payee.id);
+    // Measured: these look at the name, and only `matches` minds the case.
+    case 'contains':
+      return plain(payee.name).includes(plain(value));
+    case 'doesNotContain':
+      return !plain(payee.name).includes(plain(value));
+    case 'matches':
+      return new RegExp(String(value)).test(payee.name);
+  }
+  return false;
+}
+
+function finds(search: Search, payee: Payee): boolean {
+  const conditions = search.conditions.filter((c) => c.field === 'payee');
+  return search.conditionsOp === 'or'
+    ? conditions.some((c) => findsPayee(c, payee))
+    : conditions.every((c) => findsPayee(c, payee));
+}
+
+/** A widget can keep its conditions at any depth: a formula has one set per query. */
+function searchesIn(value: unknown): Search[] {
+  if (value === null || typeof value !== 'object') return [];
+  if (Array.isArray((value as Search).conditions)) return [value as Search];
+  return Object.values(value).flatMap(searchesIn);
+}
+
 /**
- * The saved filters, reports and dashboard widgets that look for this payee.
+ * The saved filters, reports and dashboard widgets that find something else
+ * after the merge.
  *
- * Measured: they keep its id after a merge, and a search by that id finds
- * nothing.
+ * Measured: the engine does not touch their conditions, while the transactions
+ * of `from` become transactions of `to`.
  */
-async function savedSearches(payee: string): Promise<string[]> {
+async function savedSearches(from: Payee, to: Payee) {
   const read = async (table: string, fields: string[]) =>
     ((await api.runQuery(api.q(table).select(fields) as never)) as {
-      data: Array<{ name?: string | null; type?: string; meta?: { name?: string } | null }>;
-    }).data.filter((row) => JSON.stringify(row).includes(payee));
-  const filters = await read('transaction_filters', ['name', 'conditions']);
-  const reports = await read('custom_reports', ['name', 'conditions']);
-  const widgets = await read('dashboard', ['type', 'meta']);
-  return [
-    ...filters.map((f) => `filter "${f.name}"`),
-    ...reports.map((r) => `report "${r.name}"`),
-    ...widgets.map((w) => `dashboard widget "${w.meta?.name ?? w.type}"`),
-  ];
+      data: Array<{
+        name?: string | null;
+        type?: string;
+        conditions?: Part[] | null;
+        conditions_op?: string | null;
+        meta?: { name?: string } | null;
+      }>;
+    }).data;
+  const saved = ['name', 'conditions', 'conditions_op'];
+  const all = [
+    ...(await read('transaction_filters', saved)).map((row) => ({ kind: 'filter', row })),
+    ...(await read('custom_reports', saved)).map((row) => ({ kind: 'report', row })),
+    ...(await read('dashboard', ['type', 'meta'])).map((row) => ({ kind: 'dashboard widget', row })),
+  ].map(({ kind, row }) => ({
+    label: `${kind} "${row.name ?? row.meta?.name ?? row.type}"`,
+    searches: searchesIn([
+      { conditions: row.conditions, conditionsOp: row.conditions_op },
+      row.meta,
+    ]),
+  }));
+  const which = (changes: (search: Search) => boolean) =>
+    all.filter(({ searches }) => searches.some(changes)).map(({ label }) => label);
+  return {
+    losing: which((s) => finds(s, from) && !finds(s, to)),
+    // One that asks for `to` gets more too, but that is what a merge is for.
+    gaining: which(
+      (s) =>
+        !finds(s, from) &&
+        finds(s, to) &&
+        s.conditions.some((c) => c.field === 'payee' && /not/i.test(c.op)),
+    ),
+  };
 }
 
 /**
@@ -203,21 +279,25 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
   };
   const clashing = clashes(own, from.id, to.id);
   const byName = own.filter((rule) => goesByName(rule, from.name, to.name));
-  const searches = await savedSearches(from.id);
+  const { losing, gaining } = await savedSearches(from, to);
+  // With one name for both, only the id says which is which.
+  const label = (p: Payee) =>
+    sameName(from.name.trim(), to.name.trim()) ? `"${p.name}" (${p.id})` : `"${p.name}"`;
+  const [goes, stays] = [label(from), label(to)];
   const list = (title: string, items: string[]) =>
     items.length === 0 ? [] : [title, ...listed(items).map((item) => `  ${item}`)];
 
   const confirmation = requireConfirmation({
-    opening: `Merge payee "${from.name}" into "${to.name}". Nothing was changed yet.`,
-    subject: `"${from.name}" goes away and "${to.name}" stays. This cannot be undone.`,
+    opening: `Merge payee ${goes} into ${stays}. Nothing was changed yet.`,
+    subject: `${goes} goes away and ${stays} stays. This cannot be undone.`,
     losses: [
-      `  Transactions that move: ${moved}. "${to.name}" already has ${had}.`,
+      `  Transactions that move: ${moved}. ${stays} already has ${had}.`,
       ...list(
-        `  Rules that change to "${to.name}": ${moving.length}`,
+        `  Rules that change to ${stays}: ${moving.length}`,
         moving.map((rule) => `  ${say(rule)}`),
       ),
       ...list(
-        `  Schedules that change to "${to.name}": ${schedules.length}`,
+        `  Schedules that change to ${stays}: ${schedules.length}`,
         schedules.map((s) => `  ${s.name ?? `(unnamed, ${s.id})`}`),
       ),
       ...list(
@@ -225,12 +305,16 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
         clashing.map(([a, b]) => `  ${say(a)} / ${say(b)}`),
       ),
       ...list(
-        `  These rules go by the name, so they do not treat "${to.name}" as they treat "${from.name}":`,
+        `  These rules go by the name, so they do not treat ${stays} as they treat ${goes}:`,
         byName.map((rule) => `  ${say(rule)}`),
       ),
       ...list(
-        `  These keep looking for "${from.name}" and stop finding anything:`,
-        searches.map((item) => `  ${item}`),
+        `  These stop finding the transactions that were of ${goes}:`,
+        losing.map((item) => `  ${item}`),
+      ),
+      ...list(
+        `  These leave out ${goes} today, and start to find the transactions it had:`,
+        gaining.map((item) => `  ${item}`),
       ),
     ],
     confirmName: from.name,
@@ -248,7 +332,7 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
   if (left?.some((p) => p.id === from.id)) {
     return {
       deleted: false,
-      lines: [`"${from.name}" could not be merged: it is still in the budget.`],
+      lines: [`${goes} could not be merged: it is still in the budget.`],
     };
   }
   const total = left && (await countTransactions(to.id).catch(() => null));
@@ -256,10 +340,15 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
     deleted: true,
     lines: [
       total === null
-        ? `Payee "${from.name}" was sent to be merged into "${to.name}", but the budget could not be read to check it.`
-        : `Payee "${from.name}" merged into "${to.name}", which now has ${count(total, 'transaction')}.`,
-      `If an import brings "${from.name}" again, Actual creates it again, unless a rule with ` +
-        `imported_payee sets the payee to "${to.name}" (create_rule).`,
+        ? `Payee ${goes} was sent to be merged into ${stays}, but the budget could not be read to check it.`
+        : `Payee ${goes} merged into ${stays}, which now has ${count(total, 'transaction')}.`,
+      // An import looks for the name first, whatever its case.
+      ...((left ?? [to]).some((p) => !p.transfer_acct && sameName(p.name, from.name))
+        ? []
+        : [
+            `If an import brings ${goes} again, Actual creates it again, unless a rule with ` +
+              `imported_payee sets the payee to ${stays} (create_rule).`,
+          ]),
     ],
   };
 }
