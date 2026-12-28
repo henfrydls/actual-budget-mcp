@@ -14,7 +14,7 @@ Talk to your budget. An MCP server that connects [Actual Budget](https://actualb
 - **One budget or several** from the same server: list them in `ACTUAL_BUDGET_IDS` and a call can say which one it is for ([More than one budget](#more-than-one-budget)).
 - **stdio or HTTP**: over HTTP, reading and writing are two paths with a token each, and there is no write path until you set its token ([Running it over HTTP](#running-it-over-http)).
 - **Read-only mode**: `ACTUAL_READ_ONLY=1` leaves the write tools out, so the model never sees them ([Read-only mode](#read-only-mode)).
-- **45 tools**, or the 18 everyday ones with `ACTUAL_TOOLSET=chat` ([Tools](#tools-45)).
+- **46 tools**, or the 18 everyday ones with `ACTUAL_TOOLSET=chat` ([Tools](#tools-46)).
 
 Listed in the [official Actual Budget community projects](https://actualbudget.org/docs/community-repos/).
 
@@ -500,7 +500,7 @@ and is not in this release.
 | `ACTUAL_WORKER_READY_SECONDS` | No | How long a call waits for a budget that is still opening. Defaults to 45 |
 | `ACTUAL_DATA_DIR` | No | Where the budget cache lives. Defaults to your OS data directory (see below) |
 | `ACTUAL_READ_ONLY` | No | Set to `1`/`true`/`yes` to run read-only. See [Safety](#safety) |
-| `ACTUAL_TOOLSET` | No | `chat` offers the 18 everyday tools instead of all 45. Defaults to `full`. See [Choosing a toolset](#choosing-a-toolset) |
+| `ACTUAL_TOOLSET` | No | `chat` offers the 18 everyday tools instead of all 46. Defaults to `full`. See [Choosing a toolset](#choosing-a-toolset) |
 | `ACTUAL_HTTP_PORT` | No | Serve MCP over HTTP on this port instead of stdio. Nothing else below is read until it is set. See [Running it over HTTP](#running-it-over-http) |
 | `ACTUAL_HTTP_TOKEN` | No* | The credential for the read path. *Required once `ACTUAL_HTTP_PORT` is set, and at least 32 characters |
 | `ACTUAL_HTTP_WRITE_TOKEN` | No | A second credential, for the write path. Without it the server serves no write path at all |
@@ -934,7 +934,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 42.8 KiB to 50.9 KiB of tool descriptions, which is 8.1 KiB
+full set goes from 44.4 KiB to 52.6 KiB of tool descriptions, which is 8.2 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1076,20 +1076,20 @@ real client for `tools/list`:
 
 | `ACTUAL_TOOLSET` | Tools | `tools/list` |
 |---|---|---|
-| `full` (default) | 45 | 42.8 KiB |
+| `full` (default) | 46 | 44.4 KiB |
 | `chat` | 18 | 19.0 KiB |
-| `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.7 KiB |
+| `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.6 KiB |
 | `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.3 KiB |
 
 `chat` is the everyday set: reading the budget, recording and categorising
 transactions, and moving budgeted money between categories. What it leaves out
 is setting up and repairing a budget, which is creating and deleting accounts,
-categories, groups, payees and rules, along with `reconcile_currency_residual`
+categories, groups, payees, rules and schedules, along with `reconcile_currency_residual`
 and `repair_sync`.
 
 It is worth setting for two reasons, and the second is the bigger one: the
 context is spent whatever the conversation turns out to be about, and a model
-choosing between 45 descriptions picks the wrong tool more often than one
+choosing between 46 descriptions picks the wrong tool more often than one
 choosing between 18.
 
 The prompts go with the tools they call. Each one is a short script naming
@@ -1101,7 +1101,7 @@ not supported, rather than with an empty list.
 The two settings narrow together rather than fighting: read-only decides which
 tools exist, `ACTUAL_TOOLSET` decides which of those are offered.
 
-## Tools (45)
+## Tools (46)
 
 One more, `list_budgets`, exists only when this server is configured for more
 than one budget, so it is not counted here: see
@@ -1266,9 +1266,32 @@ than one budget, so it is not counted here: see
 
 **create_rule** - `condition_field` (required): payee, payee_name, category, category_group, account, amount, notes, imported_payee | `condition_op` (required): is, isNot, oneOf, notOneOf, contains, gt, lt, etc., where oneOf and notOneOf take a list, on payee, category, category_group, account, payee_name and imported_payee only | `condition_value` (required): for payee or category, a name or ID | `action_field` (required): category, payee, notes, account | `action_value` (required): for payee, category or account, a name or ID that already exists. Setting `account` moves the transaction, which a later import of the same movement does not recognise, so a bank sync can leave a duplicate, and a row moved off budget loses its category | `stage` (optional). `contains`, `doesNotContain` and `matches` are refused on payee, category, category_group and account: Actual stores those as ids, so the comparison runs against the id and the rule fires on the wrong transactions. For text, `imported_payee` holds the text the row arrived with, from your bank or from whoever created it here, and it is the one that catches the first charge from a shop you have not seen before. `payee_name` compares against the payee's current name, but only once that payee exists, so it misses that first charge. Measured both ways. `get_rules` reads every id field back as a name, lists included, and marks any rule already saved the other way, as well as any holding a name where an id belongs, which never fires.
 
-**update_rule** - `rule_id` (required) | `condition_field`, `condition_op`, `condition_value`, `action_field`, `action_value`, `stage` (optional): only the parts that change, with the same values as `create_rule`. A new field needs its value as well. Rules with more than one condition or action, and the rule of a schedule, are refused: change those in Actual
+**update_rule** - `rule_id` (required) | `condition_field`, `condition_op`, `condition_value`, `action_field`, `action_value`, `stage` (optional): only the parts that change, with the same values as `create_rule`. A new field needs its value as well. Rules with more than one condition or action are refused: change those in Actual. The rule of a schedule is refused too: `save_schedule` changes it
 
 **delete_rule** - `rule_id` (required) | `confirm` (required to delete)
+
+</details>
+
+### Write: Schedules (1)
+
+| Tool | Description | Example prompt |
+|------|-------------|----------------|
+| `save_schedule` | Create a scheduled payment, or change, finish or restart one (previews first) | "Schedule the rent, 500 on the 5th of every month from Checking" |
+
+The first call saves nothing. It starts by saying whether this is a new
+schedule or a change to one that exists, and shows the next dates. If an active
+one already has the same payee and account, it is named, so that a change does
+not end up as a second schedule.
+
+<details>
+<summary>Parameters</summary>
+
+**save_schedule** - `schedule`: name or ID of the one to change, left out to create one. One that does not exist is refused, never created | `name`, `amount` and `date` (required to create). `amount` is negative for a payment and matches similar amounts; `exact_amount: true` matches only that one, and `amount_max` makes it a range | `frequency` (optional): `once` (default), `daily`, `weekly`, `monthly` or `yearly`, with `interval` for every 2 weeks and the like, `end_date` for the last date (or `never`), and `weekend` to `keep` a date on a weekend or move it to the Friday `before` or the Monday `after` | `account` and `payee` (optional): for a transfer, `payee` is the ID of the payee of the other account | `finished` (optional, to change one): `true` ends it and `false` starts it again | `confirm` (required to save)
+
+- A monthly schedule on the 31st is set for the last day of each month.
+- Schedules on several days of the month or on a weekday of it, such as the last Friday, keep those days when anything else changes. Writing them, taking the payee or the account off a schedule, and deleting one are done in Actual.
+- New schedules wait to be approved. The switch that makes one post by itself is in Actual, and changes here keep it as it is. If such a schedule is left due today or earlier, the preview says which transaction Actual will create.
+- Renaming one that a budget template uses breaks that template, and the preview names its category.
 
 </details>
 
@@ -1407,11 +1430,11 @@ Compared with other Actual Budget MCP servers, as of December 2026:
 
 Read from the source of [s-stefanov/actual-mcp](https://github.com/s-stefanov/actual-mcp) 1.15.1, its fork [amin3mej/actual-mcp](https://github.com/amin3mej/actual-mcp) 1.16.1, [agigante80/actual-mcp-server](https://github.com/agigante80/actual-mcp-server) 0.47.1 and [EllaMaxine/actual-budget-mcp](https://github.com/EllaMaxine/actual-budget-mcp) 1.0.3. If a row is out of date, [open an issue](https://github.com/henfrydls/actual-budget-mcp/issues).
 
-Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
+Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)) and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
 
 ### When to use the Actual CLI instead
 
-Actual has an official command line tool, [`@actual-app/cli`](https://www.npmjs.com/package/@actual-app/cli). If your agent has a terminal and the CLI already does what you need, it is a good choice. It also covers things this server does not, like creating schedules.
+Actual has an official command line tool, [`@actual-app/cli`](https://www.npmjs.com/package/@actual-app/cli). If your agent has a terminal and the CLI already does what you need, it is a good choice. It also covers things this server does not, like tags and budget automations.
 
 This server helps in two cases:
 
@@ -1420,7 +1443,7 @@ This server helps in two cases:
 
 It can also run your rules on transactions you already have, which the CLI has no command for.
 
-Checked against the CLI 26.12.0.
+Checked against the CLI 27.1.0.
 
 ## Security
 

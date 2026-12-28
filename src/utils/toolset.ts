@@ -5,9 +5,9 @@ import type { McpServerLike } from './read-sync.js';
  * Which tools a client is offered (#222).
  *
  * `tools/list` carries every tool on every connection: measured with
- * `scripts/measure-toolset.mjs`, 45 tools and 42.8 KiB, spent before the
+ * `scripts/measure-toolset.mjs`, 46 tools and 44.4 KiB, spent before the
  * first question is asked. Two things come out of that. The context is gone whatever the
- * conversation turns out to be about, and a model choosing between 45
+ * conversation turns out to be about, and a model choosing between 46
  * descriptions picks the wrong one more often than one choosing between 18.
  *
  * So there is a smaller set, and `full` stays the default: nothing changes
@@ -26,7 +26,7 @@ export type Toolset = 'chat' | 'full';
  * money. 18 tools, 19.0 KiB, measured the same way as the figure above.
  *
  * What is out of it is set-up and repair: creating and deleting accounts,
- * categories, groups, payees and rules, `reconcile_currency_residual` and
+ * categories, groups, payees, rules and schedules, `reconcile_currency_residual` and
  * `repair_sync`. Three of those have the largest descriptions in the whole
  * list, and none of them is something a conversation about the month's
  * spending reaches for. They are still there with `full`.

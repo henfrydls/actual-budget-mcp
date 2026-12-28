@@ -119,7 +119,7 @@ async function requireEditable(rule: StoredRule): Promise<void> {
     (await api.getSchedules()).some((s) => (s as { rule?: string }).rule === rule.id);
   if (linked) {
     throw new Error(
-      `This rule belongs to a schedule, which writes it. Change the schedule in Actual. ${NOTHING}`,
+      `This rule belongs to a schedule, which writes it. Change the schedule with save_schedule. ${NOTHING}`,
     );
   }
   if (rule.conditions.length !== 1 || rule.actions.length !== 1) {
