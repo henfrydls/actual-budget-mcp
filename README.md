@@ -1405,6 +1405,19 @@ Read from the source of [s-stefanov/actual-mcp](https://github.com/s-stefanov/ac
 
 Some of them have what this one does not have yet: OAuth for remote clients ([#273](https://github.com/henfrydls/actual-budget-mcp/issues/273)), creating and editing schedules ([#297](https://github.com/henfrydls/actual-budget-mcp/issues/297)), merging payees ([#149](https://github.com/henfrydls/actual-budget-mcp/issues/149)), and net worth and cash flow reports ([#158](https://github.com/henfrydls/actual-budget-mcp/issues/158)).
 
+### When to use the Actual CLI instead
+
+Actual has an official command line tool, [`@actual-app/cli`](https://www.npmjs.com/package/@actual-app/cli). If your agent has a terminal and the CLI already does what you need, it is a good choice. It also covers things this server does not, like creating schedules and merging payees.
+
+This server helps in two cases:
+
+- **The client has no terminal**, like the Claude Desktop chat, or a remote client over HTTP.
+- **You don't want to trust the agent with every write.** Deletes show what would be lost and wait for a confirmation, likely duplicates are refused when creating, and there is a [read-only mode](#read-only-mode) where the write tools are not there at all. In the CLI, `delete` runs immediately and `transactions add` does not look for duplicates. `transactions import` does.
+
+It can also run your rules on transactions you already have, which the CLI has no command for.
+
+Checked against the CLI 26.12.0.
+
 ## Security
 
 - This server connects to your Actual Budget instance using the credentials you provide
