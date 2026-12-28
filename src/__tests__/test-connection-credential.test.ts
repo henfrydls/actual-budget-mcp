@@ -175,4 +175,20 @@ describe('the credential of the connection test (#349)', () => {
     vi.mocked(api.getServerVersion).mockRejectedValue(new Error('down'));
     expect((await run({})).said).toMatch(/Nothing answered/);
   });
+
+  it('says the server is down when it stops answering after the sign-in', async () => {
+    vi.mocked(api.downloadBudget).mockRejectedValue(
+      Object.assign(new Error('network-failure'), { code: 'network-failure' }),
+    );
+
+    for (const [token, password] of [[TOKEN, ''], ['', PASSWORD]]) {
+      const { exit, said } = await run({
+        ACTUAL_SESSION_TOKEN: token,
+        ACTUAL_PASSWORD: password,
+      });
+      expect(exit).toBe(1);
+      expect(said).toMatch(/Nothing answered/);
+      expect(said).not.toMatch(/ACTUAL_PASSWORD is not set/);
+    }
+  });
 });
