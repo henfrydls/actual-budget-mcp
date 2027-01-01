@@ -27,6 +27,9 @@ after generating it.
   works there.
 - Rules can match on `account_group`, the account groups of Actual. A rule on
   one is listed with the name of the group.
+- The warning about a server older than this library no longer says that older
+  apps stop opening the budget. That depends on the version, and 27.1 does not
+  cause it.
 - `set_category_carryover` now checks the last month of the budget too, which
   older versions of Actual did not let it read.
 

@@ -51,6 +51,11 @@ describe('the Actual server version against this library', () => {
     expect(behind).toContain('26.11.0');
     expect(behind).toMatch(/migrate/i);
     expect(behind).toMatch(/no longer open it/i);
+    // As a condition: 27.1 has the same migrations as 26.12, so an app on
+    // the older one goes on opening the budget, and nothing has to stop.
+    expect(behind).toMatch(/\bif one newer than your server did/i);
+    expect(behind).not.toMatch(/stop this server/i);
+    expect(versionNote(checkVersions('26.10.0', '26.11.0'))).toMatch(/: if a version newer than your server changed/);
 
     const ahead = versionSentence(checkVersions('26.12.0', '26.11.0')) ?? '';
     expect(ahead).toContain('26.12.0');

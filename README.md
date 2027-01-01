@@ -1450,7 +1450,9 @@ Stuck on something that is not listed here? [Tell me what tripped you up](https:
 
 **"Unable to decrypt file with this password"**
 - The encryption password is wrong, or the key was generated with Actual 27.1 or newer and this server is older than 0.14.1, which cannot open it
-- Generating a new key also gives the budget a new Sync ID. Update `ACTUAL_BUDGET_ID`
+
+**"We had an unknown problem opening", with the reason "file-has-reset"**
+- The budget has a new Sync ID, for example because a new encryption key was generated. Copy it from Settings > Show advanced settings > Sync ID into `ACTUAL_BUDGET_ID`
 
 **"The Actual server only accepts OpenID sign-ins"**
 - `ACTUAL_OPENID_ENFORCE` is on, and from Actual 27.1 that refuses the password. Use an [API key](#using-an-actual-api-key) instead

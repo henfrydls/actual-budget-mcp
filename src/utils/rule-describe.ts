@@ -643,9 +643,9 @@ export function describeRule(rule: unknown, names: RuleNames): DescribedRule {
         field === 'account_group'
           ? `warning: a rule cannot change the group of an account, so this action does nothing.`
           : field === 'category_group'
-          ? `warning: a rule cannot file a transaction under a group, and Actual keeps no ` +
+            ? `warning: a rule cannot file a transaction under a group, and Actual keeps no ` +
               `column for it, so this action does nothing.`
-          : `warning: Actual keeps no ${field} column on a transaction, so every import ` +
+            : `warning: Actual keeps no ${field} column on a transaction, so every import ` +
               `with a transaction matching this rule fails as a whole and none of the ` +
               `batch arrives. Delete this rule.`,
       );
