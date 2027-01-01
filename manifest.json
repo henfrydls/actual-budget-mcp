@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "actual-budget-mcp",
   "display_name": "Actual Budget",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Ask your Actual Budget where the money went, and write back safely: deletes preview what they would destroy, new transactions are checked for duplicates, and a read-only mode hides every write tool.",
   "icon": "assets/icon.png",
   "long_description": "Connects Claude to your self-hosted Actual Budget so you can ask questions in plain language: where the money went last month, whether you will make it to payday, which categories drift every month.\n\nIt also writes, and it is careful about it. Every delete previews what it would destroy and asks before doing anything, and the ones that find their target by name make you type the name back, because that is where deleting the wrong thing actually happens. There is a read-only mode that hides every write tool from the model entirely, rather than trusting it to refuse.\n\nYour budget data never leaves your machine: the server talks directly to your own Actual server and nothing is sent anywhere else.",
@@ -89,7 +89,7 @@
     "toolset": {
       "type": "string",
       "title": "Toolset",
-      "description": "chat offers the 18 everyday tools: reading the budget, recording and categorising transactions, and moving budgeted money. It leaves out setting up and repairing a budget, and sends 18.9 KiB of tool descriptions on each connection instead of 42.4 KiB. full offers all 45.",
+      "description": "chat offers the 18 everyday tools: reading the budget, recording and categorising transactions, and moving budgeted money. It leaves out setting up and repairing a budget, and sends 18.9 KiB of tool descriptions on each connection instead of 42.5 KiB. full offers all 45.",
       "default": "full",
       "required": false
     },

@@ -81,6 +81,34 @@ describe.skipIf(skip)('a rule that sets a field Actual keeps no column for (#187
     expect(message).not.toContain('does not exist on table transactions');
   });
 
+  it('refuses account_group, which does nothing either', async () => {
+    const group = await api.createAccountGroup({ name: 'Cards' });
+    const message = await createRuleFromInput({
+      condition_field: 'notes',
+      condition_op: 'is',
+      condition_value: 'set-account-group',
+      action_field: 'account_group',
+      action_value: 'Cards',
+    } as never).catch((e: Error) => e.message);
+    expect(message).toContain('cannot set `account_group`');
+    expect(message).toContain('do nothing at all');
+
+    // What the refusal is built on: the row arrives and no account moves.
+    const id = await api.createRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ field: 'notes', op: 'is', value: 'set-account-group' }],
+      actions: [{ op: 'set', field: 'account_group', value: group }],
+    } as never);
+    await api.importTransactions(accountId, [
+      { date: '2026-11-03', amount: -4321, payee_name: 'Anyone', notes: 'set-account-group' },
+    ] as never);
+    const rows = await api.getTransactions(accountId, '2026-11-03', '2026-11-03');
+    expect(rows.map((row) => row.notes)).toEqual(['set-account-group']);
+    expect((await api.getAccounts()).find((a) => a.id === accountId)?.account_group_id).toBeNull();
+    await api.deleteRule((id as unknown as { id: string }).id);
+  });
+
   it('tells a field Actual knows apart from a typo', async () => {
     const message = await createRuleFromInput({
       condition_field: 'notes',

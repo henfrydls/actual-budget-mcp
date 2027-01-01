@@ -11,6 +11,7 @@ vi.mock('@actual-app/api', () => ({
   getCategoryGroups: vi.fn().mockResolvedValue([{ id: 'g1', name: 'Spending' }]),
   getPayees: vi.fn().mockResolvedValue([{ id: 'p1', name: 'Cinema' }]),
   getAccounts: vi.fn().mockResolvedValue([{ id: 'a1', name: 'Checking' }]),
+  getAccountGroups: vi.fn().mockResolvedValue([]),
   getSchedules: vi.fn().mockResolvedValue([]),
   utils: {
     amountToInteger: (a: number) => Math.round(a * 100),

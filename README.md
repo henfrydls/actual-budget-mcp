@@ -930,7 +930,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 42.4 KiB to 50.5 KiB of tool descriptions, which is 8.1 KiB
+full set goes from 42.5 KiB to 50.5 KiB of tool descriptions, which is 8.1 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1072,7 +1072,7 @@ real client for `tools/list`:
 
 | `ACTUAL_TOOLSET` | Tools | `tools/list` |
 |---|---|---|
-| `full` (default) | 45 | 42.4 KiB |
+| `full` (default) | 45 | 42.5 KiB |
 | `chat` | 18 | 18.9 KiB |
 | `chat` with `ACTUAL_READ_ONLY=1` | 8 | 5.7 KiB |
 | `full` with `ACTUAL_READ_ONLY=1` | 17 | 12.3 KiB |
@@ -1447,6 +1447,13 @@ Stuck on something that is not listed here? [Tell me what tripped you up](https:
 
 **"Budget file is encrypted"**
 - Set `ACTUAL_ENCRYPTION_PASSWORD` with your encryption password
+
+**"Unable to decrypt file with this password"**
+- The encryption password is wrong, or the key was generated with Actual 27.1 or newer and this server is older than 0.14.1, which cannot open it
+- Generating a new key also gives the budget a new Sync ID. Update `ACTUAL_BUDGET_ID`
+
+**"The Actual server only accepts OpenID sign-ins"**
+- `ACTUAL_OPENID_ENFORCE` is on, and from Actual 27.1 that refuses the password. Use an [API key](#using-an-actual-api-key) instead
 
 **"Ambiguous name: matches X, Y"**
 - Be more specific. Instead of "Main", try "Main Checking" or "Main Savings"

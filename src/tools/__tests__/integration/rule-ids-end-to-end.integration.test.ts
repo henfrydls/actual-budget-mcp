@@ -10,6 +10,7 @@ vi.mock('../../../connection.js', () => ({
 
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { createRuleFromInput } from '../../write/create-rule.js';
+import { describeRule, loadRuleNames } from '../../../utils/rule-describe.js';
 
 const skip = process.env.SKIP_ACTUAL_INTEGRATION === '1';
 
@@ -80,6 +81,37 @@ describe.skipIf(skip)('a rule written with names', () => {
 
     const elsewhere = await importInto(savings, '2026-09-02', 'Anyone');
     expect(elsewhere?.category ?? null, 'it caught another account too').toBeNull();
+  }, 60_000);
+
+  it('catches a transaction by the group of its account, which Actual 27.1 added', async () => {
+    await budget('rule-account-group');
+    const cards = await api.createAccountGroup({ name: 'Cards' });
+    await api.createAccountGroup({ name: 'Cash' });
+    await api.updateAccount(checking, { account_group_id: cards });
+    const write = (op: string, value: string | string[], field = 'category', to = 'Fun') =>
+      createRuleFromInput({
+        condition_field: 'account_group',
+        condition_op: op,
+        condition_value: value,
+        action_field: field,
+        action_value: to,
+      });
+
+    await write('is', 'cards');
+    expect((await importInto(checking, '2026-09-01', 'Anyone'))?.category).toBe(fun);
+    expect((await importInto(savings, '2026-09-02', 'Anyone'))?.category ?? null).toBeNull();
+
+    // A rule made in the app is listed by name, and not as a broken one.
+    const [rule] = await api.getRules();
+    const said = describeRule(rule as never, await loadRuleNames());
+    expect(said.conditions.join()).toContain('account_group is Cards');
+    expect([...said.conditions, ...said.actions].join()).not.toContain('warning');
+
+    await write('oneOf', ['Cards', 'Cash']);
+    await expect(write('is', 'Card')).rejects.toThrow(/account group/);
+    // Compared against the id, like the other fields of its kind.
+    await expect(write('contains', 'Car')).rejects.toThrow(/stores that field as an id/);
+    expect(await api.getRules()).toHaveLength(2);
   }, 60_000);
 
   it('catches transactions from any payee in a list (#171)', async () => {
