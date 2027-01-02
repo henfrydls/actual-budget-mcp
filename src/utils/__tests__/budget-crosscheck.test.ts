@@ -198,6 +198,7 @@ describe('how a divergence is reported', () => {
     expect(text).toMatch(/WARNING/);
     expect(text).toMatch(/0\.00/);
     expect(text).toMatch(/52,635\.98/);
+    expect(text).not.toMatch(/\b(\w+)\s+\1\b/);
   });
 
   it('names the cure, since the cause is upstream and fixable', () => {

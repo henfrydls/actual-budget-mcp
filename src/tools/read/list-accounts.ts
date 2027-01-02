@@ -5,12 +5,7 @@ import { formatMoney } from '../../utils/money.js';
 import { sectionHeader } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
 import { formatDate } from '../../utils/dates.js';
-
-// api.getAccountBalance sums only transactions dated on or before the cutoff,
-// defaulting to "today" when no cutoff is given — which silently drops
-// future-dated transactions from the reported balance (#21). A far-future
-// cutoff yields the full account balance, matching what Actual shows.
-const FULL_BALANCE_CUTOFF = new Date('9999-12-31');
+import { FULL_BALANCE_CUTOFF } from '../../utils/account-balance.js';
 
 /**
  * What the bank said each synced account holds, as a line under the account

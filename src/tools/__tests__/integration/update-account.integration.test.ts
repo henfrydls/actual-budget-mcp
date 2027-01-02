@@ -128,7 +128,7 @@ describe.skipIf(skip)('update_account', () => {
     for (const name of ['', '   ']) {
       const result = await handlerFor()({ account: 'Main Checking', name });
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('empty name');
+      expect(result.content[0].text).toContain('An account needs a name');
       expect((await stateOf(onBudget)).name).toBe('Main Checking');
     }
   }, 60_000);

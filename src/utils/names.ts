@@ -90,7 +90,7 @@ export function requireName(given: string, what: string, outcome: string): strin
   const name = clean(given);
   if (name.replace(NOTHING_VISIBLE, '') !== '') return name;
   throw new Error(
-    `A ${what} needs a name, and ${describeBlank(given)}. Actual accepts it and stores a ` +
+    `${/^[aeiou]/.test(what) ? 'An' : 'A'} ${what} needs a name, and ${describeBlank(given)}. Actual accepts it and stores a ` +
       `${what} with no readable name, which nothing can find by name afterwards. ${outcome}`,
   );
 }

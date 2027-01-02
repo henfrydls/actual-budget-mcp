@@ -36,12 +36,12 @@ describe('the Node check runs at startup', () => {
     expect(calls.map((c) => c.name)).toContain('assertSupportedRuntime');
   });
 
-  it('is called before the SQLite binding is touched', () => {
+  it('is called before anything can open a budget', () => {
     const check = calls.find((c) => c.name === 'assertSupportedRuntime');
-    const binding = calls.find((c) => c.name === 'ensureNativeBinding');
+    const opens = calls.filter((c) => /^(ensureConnection|everyBudget)$/.test(c.name));
 
     expect(check, 'the startup check is gone').toBeDefined();
-    expect(binding, 'the binding call changed name; update this test').toBeDefined();
-    expect(check!.pos).toBeLessThan(binding!.pos);
+    expect(opens.length, 'the calls that open a budget changed name').toBeGreaterThan(0);
+    for (const open of opens) expect(check!.pos).toBeLessThan(open.pos);
   });
 });

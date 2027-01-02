@@ -15,6 +15,7 @@ vi.mock('../../connection.js', () => ({
 import { Client } from '@modelcontextprotocol/client';
 import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
 import { registerAllTools } from '../index.js';
+import { usePool } from '../../workers/current.js';
 
 /**
  * What a client is told when it calls a tool wrong (#280).
@@ -144,5 +145,60 @@ describe('calling a tool with the wrong arguments', () => {
     for (const [name, schema] of schemas) {
       expect(JSON.stringify(schema), name).not.toContain('$ref');
     }
+  });
+});
+
+describe('an argument no tool has', () => {
+  const asked: unknown[] = [];
+
+  async function call(budgets: string, name: string, args: Record<string, unknown>) {
+    vi.stubEnv('ACTUAL_BUDGET_ID', 'one');
+    vi.stubEnv('ACTUAL_BUDGET_IDS', budgets);
+    usePool({
+      call: async (...sent: unknown[]) => {
+        asked.push(sent);
+        return { content: [{ type: 'text', text: 'done' }] };
+      },
+    } as never);
+    const server = new McpServer({ name: 'test', version: '0' });
+    registerAllTools(server);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'test', version: '0' }, { capabilities: {} });
+    await Promise.all([server.connect(b), client.connect(a)]);
+    asked.length = 0;
+    try {
+      const reply = (await client.callTool({ name, arguments: args })) as {
+        isError?: boolean;
+        content: Array<{ text: string }>;
+      };
+      return { isError: Boolean(reply.isError), text: reply.content[0].text };
+    } finally {
+      await client.close();
+    }
+  }
+
+  afterAll(() => {
+    usePool(undefined as never);
+    vi.unstubAllEnvs();
+  });
+
+  it('is refused with several budgets, before it reaches the wrong one', async () => {
+    const row = { account: 'Checking', amount: -5, payee: 'Shop' };
+    const typo = await call('one,two', 'create_transaction', { ...row, budget: 'two' });
+    expect(typo.isError).toBe(true);
+    expect(typo.text).toContain('no argument called "budget"');
+    expect(typo.text).toContain('budget_id');
+    expect(asked).toEqual([]);
+
+    const right = await call('one,two', 'create_transaction', { ...row, budget_id: 'two' });
+    expect(right.isError).toBe(false);
+    expect(asked).toEqual([['two', expect.objectContaining({ arguments: expect.objectContaining(row) })]]);
+  });
+
+  it('is still left out with one budget', async () => {
+    const { text } = await call('', 'list_accounts', { budget: 'two' });
+    expect(text).not.toContain('no argument called');
+    const other = await call('', 'get_categories', { budget: 'two' });
+    expect(other.text).not.toContain('no argument called');
   });
 });

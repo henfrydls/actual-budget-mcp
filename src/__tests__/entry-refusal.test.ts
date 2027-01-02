@@ -55,9 +55,6 @@ vi.mock('../utils/orderly-exit.js', () => ({
   EXIT_GRACE_MS: 1,
   EXIT_IN_FLIGHT_MS: 1,
 }));
-vi.mock('../utils/native-binding.js', () => ({
-  ensureNativeBinding: () => ({ status: 'mocked', detail: '' }),
-}));
 vi.mock('../utils/runtime-check.js', () => ({ assertSupportedRuntime: () => undefined }));
 
 /** Stops the module the way `process.exit` stops a process. */

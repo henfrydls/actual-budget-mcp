@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@actual-app/api', () => ({
   default: {},
   createAccount: vi.fn(),
+  getAccounts: vi.fn().mockResolvedValue([]),
   sync: vi.fn().mockResolvedValue(undefined),
   utils: {
     amountToInteger: (amount: number) => Math.round(amount * 100),

@@ -376,17 +376,21 @@ export async function resolvePayeeId(nameOrId: string): Promise<string> {
   const byId = payees.find((p) => p.id === nameOrId);
   if (byId) return byId.id;
 
-  // Case-insensitive name match (exclude transfer payees; exact wins over substring)
-  const candidates = payees.filter(
-    (p) => !p.name.startsWith('Transfer:') && p.name !== '',
-  );
-  const matches = matchByName(candidates, nameOrId, (p) => p.name);
+  // Case-insensitive name match, exact before substring. The payees of the
+  // user's own accounts come second: with a shop named like one, the name
+  // means the shop.
+  const ordinary = payees.filter((p) => !p.transfer_acct && p.name !== '');
+  let matches = matchByName(ordinary, nameOrId, (p) => p.name);
+  if (matches.length === 0) {
+    matches = matchByName(
+      payees.filter((p) => p.transfer_acct),
+      nameOrId,
+      (p) => p.name,
+    );
+  }
 
   if (matches.length === 0) {
-    const names = payees
-      .filter((p) => !p.name.startsWith('Transfer:') && p.name !== '')
-      .map((p) => p.name)
-      .join(', ');
+    const names = ordinary.map((p) => p.name).join(', ');
     throw new Error(
       `No payee found matching "${nameOrId}". Available: ${names}`,
     );

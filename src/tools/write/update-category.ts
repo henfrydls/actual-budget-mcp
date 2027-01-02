@@ -33,7 +33,8 @@ export function registerUpdateCategory(server: Registrar): void {
     async ({ category, name, hidden }) => {
       try {
         await ensureConnection();
-        if (name !== undefined) requireName(name, 'category', 'Nothing was changed.');
+        const newName =
+          name === undefined ? undefined : requireName(name, 'category', 'Nothing was changed.');
         // Including the hidden ones: unhiding a category is this tool's job,
         // and a hidden one does not resolve by name anywhere else (#218).
         //
@@ -49,7 +50,7 @@ export function registerUpdateCategory(server: Registrar): void {
         const before = categories.find((c) => c.id === categoryId) as CategoryRow | undefined;
 
         const updates: Record<string, unknown> = {};
-        if (name !== undefined) updates.name = name;
+        if (newName !== undefined) updates.name = newName;
         if (hidden !== undefined) updates.hidden = hidden;
 
         if (Object.keys(updates).length === 0) {

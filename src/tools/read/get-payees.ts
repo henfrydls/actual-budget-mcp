@@ -1,7 +1,7 @@
 import type { Registrar } from '../../utils/registrar.js';
-import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { sectionHeader } from '../../utils/formatters.js';
+import { listPayees } from '../../utils/account-payee.js';
 import { describeError } from '../../utils/errors.js';
 
 export function registerGetPayees(server: Registrar): void {
@@ -13,24 +13,8 @@ export function registerGetPayees(server: Registrar): void {
     async () => {
       try {
         await ensureConnection();
-        const payees = await api.getPayees();
-
-        // Filter out transfer payees (they start with "Transfer:")
-        const regularPayees = payees.filter(
-          (p) => !p.name.startsWith('Transfer:') && p.name !== '',
-        );
-
-        // Sort alphabetically
-        regularPayees.sort((a, b) => a.name.localeCompare(b.name));
-
-        const lines: string[] = [
-          sectionHeader(`Payees (${regularPayees.length})`),
-          '',
-        ];
-
-        for (const payee of regularPayees) {
-          lines.push(`  ${payee.name} (${payee.id})`);
-        }
+        const { ordinary, accounts } = await listPayees();
+        const lines = [sectionHeader(`Payees (${ordinary.length})`), '', ...ordinary, ...accounts];
 
         return { content: [{ type: 'text', text: lines.join('\n') }] };
       } catch (error) {

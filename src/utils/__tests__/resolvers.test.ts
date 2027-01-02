@@ -166,7 +166,7 @@ describe('resolvePayeeId', () => {
     vi.mocked(api.getPayees).mockResolvedValue([
       { id: 'pay-1', name: 'Sirena' },
       { id: 'pay-2', name: 'DGII' },
-      { id: 'pay-3', name: 'Transfer: Crédito Personal' },
+      { id: 'pay-3', name: 'Savings', transfer_acct: 'acct-1' },
       { id: 'pay-4', name: '' },
     ] as any);
   });
@@ -179,8 +179,14 @@ describe('resolvePayeeId', () => {
     expect(await resolvePayeeId('Sirena')).toBe('pay-1');
   });
 
-  it('excludes transfer payees', async () => {
-    await expect(resolvePayeeId('Transfer')).rejects.toThrow('No payee found');
+  it('takes the payee of an account only when no other has the name', async () => {
+    // The tools that ask refuse it, and say what it is.
+    expect(await resolvePayeeId('Savings')).toBe('pay-3');
+    vi.mocked(api.getPayees).mockResolvedValue([
+      { id: 'acct', name: 'Savings', transfer_acct: 'acct-1' },
+      { id: 'shop', name: 'Savings' },
+    ] as any);
+    expect(await resolvePayeeId('Savings')).toBe('shop');
   });
 
   it('excludes empty-named payees', async () => {
@@ -208,7 +214,7 @@ describe('resolvePayeeId', () => {
     } catch (e: any) {
       expect(e.message).toContain('Sirena');
       expect(e.message).toContain('DGII');
-      expect(e.message).not.toContain('Transfer');
+      expect(e.message).not.toContain('Savings');
     }
   });
 });

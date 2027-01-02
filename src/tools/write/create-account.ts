@@ -4,6 +4,8 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { amountToCents, formatMoney } from '../../utils/money.js';
 import { describeError } from '../../utils/errors.js';
+import { requireName } from '../../utils/names.js';
+import { requireFreeAccountName } from '../../utils/account-name.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
 export interface CreateAccountInput {
@@ -27,18 +29,17 @@ export interface CreateAccountInput {
  * so follow-up calls can target it.
  */
 export async function createNewAccount(input: CreateAccountInput): Promise<string[]> {
-  if (!input.name || input.name.trim() === '') {
-    throw new Error('Account name is required.');
-  }
+  const name = requireName(input.name ?? '', 'account', 'Nothing was created.');
 
   await ensureConnection();
+  requireFreeAccountName(await api.getAccounts(), name);
 
   const offbudget = input.offBudget ?? false;
   const initialCents = input.initialBalance !== undefined ? amountToCents(input.initialBalance) : 0;
 
   const accountId = await api.createAccount(
     {
-      name: input.name.trim(),
+      name,
       offbudget,
     },
     initialCents,
@@ -48,7 +49,7 @@ export async function createNewAccount(input: CreateAccountInput): Promise<strin
 
   const lines = [
     'Account created:',
-    `  Name:    ${input.name.trim()}`,
+    `  Name:    ${name}`,
     `  Budget:  ${offbudget ? 'off-budget' : 'on-budget'}`,
   ];
   if (initialCents !== 0) lines.push(`  Balance: ${formatMoney(initialCents)}`);

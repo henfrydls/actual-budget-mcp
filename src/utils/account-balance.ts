@@ -2,6 +2,12 @@ import * as api from '@actual-app/api';
 import { transactionsQuery } from './transaction-query.js';
 
 /**
+ * A cutoff that leaves nothing out. Without one, `getAccountBalance` stops at
+ * today and drops the rows dated ahead (#21), which Actual shows.
+ */
+export const FULL_BALANCE_CUTOFF = new Date('9999-12-31');
+
+/**
  * What an account's balance counts, split into the two figures that matter.
  *
  * A bank statement generally shows only what has posted, and
