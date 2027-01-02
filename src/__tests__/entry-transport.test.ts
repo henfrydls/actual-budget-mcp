@@ -16,7 +16,7 @@ const StdioServerTransport = vi.fn();
 const installExitPaths = vi.fn();
 const ensureConnection = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('dotenv/config', () => ({}));
+vi.mock('dotenv', () => ({ config: () => ({}) }));
 vi.mock('../utils/http-timeout.js', () => ({}));
 vi.mock('@actual-app/api', () => ({ default: {}, getAccounts: vi.fn(), getCategoryGroups: vi.fn() }));
 vi.mock('../http.js', () => ({ startHttpServer: (...a: unknown[]) => startHttpServer(...a) }));
