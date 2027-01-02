@@ -743,6 +743,18 @@ export async function ensureConnection(
         throw new Error(unreachableMessage(config.serverURL));
       }
 
+      // From Actual 27.1 (actualbudget/actual#9875). Before, the setting only
+      // hid the password from the sign-in page. Each refusal counts towards
+      // the five failed sign-ins the server allows every fifteen minutes.
+      if (code === 'openid-enforced') {
+        throw new Error(
+          'The Actual server only accepts OpenID sign-ins (ACTUAL_OPENID_ENFORCE is on), so it ' +
+            'refused the password in ACTUAL_PASSWORD. Create an API key in Actual and put it in ' +
+            'ACTUAL_SESSION_TOKEN where you configured this server. ACTUAL_PASSWORD is not ' +
+            'needed then.',
+        );
+      }
+
       if (message.includes('invalid-password')) {
         if (isApiKey(config.password)) {
           throw new Error(

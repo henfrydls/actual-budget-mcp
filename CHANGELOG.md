@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.14.1
+
+Support for Actual 27.1, an image for arm64, and a connection test that uses
+the same credential as the server.
+
+### Before you generate a new encryption key
+
+This only affects budgets with end-to-end encryption. Update this server to
+0.14.1 **before** you generate a key with Actual 27.1 or newer. Those keys are
+stronger, and 0.14.0 and older cannot open a budget that uses one: they answer
+"Unable to decrypt file with this password", although the password is right.
+
+A budget whose key you do not change keeps opening as before. Actual says that
+27.2 will start asking for a new key.
+
+A new key also gives the budget a new Sync ID, so update `ACTUAL_BUDGET_ID`
+after generating it.
+
+### Actual 27.1
+
+- The Actual library is now 27.1.0. Reading and writing were tested against
+  Actual servers 27.1.0 and 26.12.0.
+- With `ACTUAL_OPENID_ENFORCE` on, a 27.1 server refuses the password. The
+  reply now says so, and that an API key in `ACTUAL_SESSION_TOKEN` is what
+  works there.
+- Rules can match on `account_group`, the account groups of Actual. A rule on
+  one is listed with the name of the group.
+- The warning about a server older than this library no longer says that older
+  apps stop opening the budget. That depends on the version, and 27.1 does not
+  cause it.
+- `set_category_carryover` now checks the last month of the budget too, which
+  older versions of Actual did not let it read.
+
+### Also in this version
+
+- The Docker image is published for `linux/arm64` next to `linux/amd64`, under
+  the same tags (#332).
+- `npm run test:connection` connects the way the server does, so it also works
+  with a session token or an API key, and it prints which variable it used. It
+  only read `ACTUAL_PASSWORD` before (#349).
+- `delete_payee` refuses the payee that stands for one of your accounts.
+  Actual does not delete it, and the reply used to say that it was deleted
+  (#358).
+- The README says when the official Actual CLI is the better choice (#352).
+
 ## 0.14.0
 
 One call can now make the same change to up to 100 transactions, or apply your
