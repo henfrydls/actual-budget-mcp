@@ -2,6 +2,17 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../connection.js';
 
 /**
+ * Whether this is the whole name, and not part of it.
+ *
+ * A name that only fits something closed or hidden in full must not fall back
+ * to part of the name of something else: with "Savings" closed, "Savings" went
+ * to "Savings 2".
+ */
+function isWholeName(name: string, given: string): boolean {
+  return name.trim().toLowerCase() === given.trim().toLowerCase();
+}
+
+/**
  * Match candidates by name, preferring an exact (case-insensitive) match.
  * Substring matching only runs as a fallback when no exact match exists.
  * This prevents "ambiguous" errors when a name is a prefix/substring of
@@ -55,6 +66,13 @@ export function resolveAccountIn(
 
   const candidates = accounts.filter((a) => !a.closed);
   const matches = matchByName(candidates, nameOrId, (a) => a.name);
+  const closed = accounts.find((a) => a.closed && isWholeName(a.name, nameOrId));
+  if (closed && !matches.some((a) => isWholeName(a.name, nameOrId))) {
+    throw new Error(
+      `The account "${closed.name}" is closed. Open it again in Actual, or pass its id: ` +
+        `${closed.id}.`,
+    );
+  }
 
   if (matches.length === 0) {
     const names = candidates.map((a) => a.name).join(', ');
@@ -64,6 +82,20 @@ export function resolveAccountIn(
     throw ambiguous('account', nameOrId, matches);
   }
   return matches[0].id;
+}
+
+/** Refuse part of a name when a hidden category has the whole of it. */
+function requireNotHidden(
+  categories: Array<{ id: string; name: string; hidden?: boolean }>,
+  matches: Array<{ name: string }>,
+  given: string,
+): void {
+  const hidden = categories.find((c) => c.hidden && 'group_id' in c && isWholeName(c.name, given));
+  if (!hidden || matches.some((c) => isWholeName(c.name, given))) return;
+  throw new Error(
+    `The category "${hidden.name}" is hidden. Unhide it with update_category, or pass its id: ` +
+      `${hidden.id}.`,
+  );
 }
 
 export function resolveCategoryIn(
@@ -76,6 +108,7 @@ export function resolveCategoryIn(
 
   const candidates = categories.filter((c) => 'group_id' in c && !c.hidden);
   const cats = matchByName(candidates, nameOrId, (c) => c.name);
+  requireNotHidden(categories, cats, nameOrId);
 
   if (cats.length === 0) {
     const names = candidates.map((c) => c.name).join(', ');
@@ -198,30 +231,7 @@ export function resolveByWholeName(
 
 export async function resolveAccountId(nameOrId: string): Promise<string> {
   await ensureConnection();
-  const accounts = await api.getAccounts();
-
-  // Exact ID match
-  const byId = accounts.find((a) => a.id === nameOrId);
-  if (byId) return byId.id;
-
-  // Case-insensitive name match (exact wins over substring)
-  const candidates = accounts.filter((a) => !a.closed);
-  const matches = matchByName(candidates, nameOrId, (a) => a.name);
-
-  if (matches.length === 0) {
-    const names = accounts
-      .filter((a) => !a.closed)
-      .map((a) => a.name)
-      .join(', ');
-    throw new Error(
-      `No account found matching "${nameOrId}". Available: ${names}`,
-    );
-  }
-  if (matches.length > 1) {
-    throw ambiguous('account', nameOrId, matches);
-  }
-
-  return matches[0].id;
+  return resolveAccountIn(await api.getAccounts(), nameOrId);
 }
 
 /**
@@ -253,6 +263,9 @@ export async function resolveCategoryId(
   const visible = (c: { hidden?: boolean }) => options.includeHidden === true || !c.hidden;
   const candidates = categories.filter((c) => 'group_id' in c && visible(c));
   const cats = matchByName(candidates, nameOrId, (c) => c.name);
+  if (options.includeHidden !== true && cats.length > 0) {
+    requireNotHidden(categories, cats, nameOrId);
+  }
 
   if (cats.length === 0) {
     const names = categories

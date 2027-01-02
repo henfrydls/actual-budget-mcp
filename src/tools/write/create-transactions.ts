@@ -22,7 +22,7 @@ import {
 import { updatePreservingChildAmount } from '../../utils/transactions.js';
 import {
   findPossibleDuplicates,
-  findUnlinkedCounterpart,
+  findTransferClash,
   pullBeforeReading,
   COUNTERPART_WINDOW_DAYS,
 } from '../../utils/duplicate-check.js';
@@ -545,50 +545,79 @@ export async function createTransactions(input: {
       // Nothing is written when any row is refused, so asking the budget
       // about one that already has a problem buys an answer nobody reads.
       if (refused.has(row.index)) continue;
-      const existing = await findPossibleDuplicates(
-        row.accountId,
-        row.date,
-        row.amountCents,
-        { alreadyPulled: true },
-      );
+      if (row.transfer) {
+        // A row with no transfer payee was refused above, as a problem.
+        if (!row.transfer.payeeId) continue;
+        const { targetName } = row.transfer;
+        const clash = await findTransferClash(
+          {
+            accountId: row.accountId,
+            accountName: row.accountName,
+            targetId: row.transfer.targetId,
+            targetName,
+            payeeId: row.transfer.payeeId,
+            date: row.date,
+            amountCents: row.amountCents,
+          },
+          { alreadyPulled: true },
+        );
+        if (!clash) continue;
+        // The dates, because they are the part that is not obvious: the
+        // match may be a day either side, and saying only "already has a
+        // transaction" sends someone to look on the wrong day.
+        const loose = (found: typeof clash.same, account: string, cents: number) =>
+          found.length === 0
+            ? []
+            : [
+                `${account} already has a transaction for ${formatMoney(cents)} on ` +
+                  `${found.map((t) => `${t.date} (id: ${t.id})`).join(', ')}, which is not ` +
+                  `part of a transfer.`,
+              ];
+        const { same, source, target } = clash;
+        const found = [
+          ...(same.length > 0
+            ? [
+                `${row.accountName} already has a transaction on ${row.date} for ` +
+                  `${formatMoney(row.amountCents)}, and it is this same transfer.`,
+              ]
+            : []),
+          ...loose(source, row.accountName, row.amountCents),
+          ...loose(target, targetName, -row.amountCents),
+          ...(same.length === 0
+            ? [
+                `This row is dated ${row.date}, and the two sides of one movement are often a ` +
+                  `day apart. The transfer would put a second row there.`,
+              ]
+            : []),
+        ].join(' ');
+        const again = `set allow_duplicate on row ${row.index + 1}.`;
+        complain(
+          row.index,
+          found,
+          same.length > 0
+            ? `If this is that same one, drop this row; if it is a second one, ${again}`
+            : target.length === 0 && source.some((t) => t.payeeId === row.transfer!.payeeId)
+              ? `If that is this same movement, delete it with delete_transaction and send ` +
+                `this row again; if it is a different one, ${again}`
+            : target.length === 0
+              ? `If that is this same movement, drop this row and make the one that is there the ` +
+                `transfer: call update_transaction with its id and payee: ` +
+                `"${row.transfer.payeeId}". If it is a different one, ${again}`
+              : `If that is this same movement, already imported, drop this row; if it is a ` +
+                `different one, ${again}`,
+        );
+        continue;
+      }
+
+      const existing = await findPossibleDuplicates(row.accountId, row.date, row.amountCents, {
+        alreadyPulled: true,
+      });
       if (existing.length > 0) {
         complain(
           row.index,
           `${row.accountName} already has a transaction on ${row.date} for ` +
             `${formatMoney(row.amountCents)}.`,
           `If this is a second one, set allow_duplicate on row ${row.index + 1}.`,
-        );
-        // A refused row has its one line and nothing more to say. A marked
-        // row is going in, so the check below still has something worth
-        // telling it: that its transfer is about to put a second row in the
-        // other account as well.
-        if (!allowedRows.has(row.index)) continue;
-      }
-
-      // And the row the transfer is about to put in the other account, which
-      // nothing used to look at. A card payment already imported from the
-      // bank is an ordinary row there; the transfer's own leg lands on top of
-      // it and the account shows the money arriving twice.
-      if (!row.transfer) continue;
-      const counterpart = await findUnlinkedCounterpart(
-        row.transfer.targetId,
-        row.date,
-        row.amountCents,
-        { alreadyPulled: true },
-      );
-      if (counterpart.length > 0) {
-        // The dates, because they are the part that is not obvious: the
-        // match may be a day either side, and saying only "already has a
-        // transaction" sends someone to look on the wrong day.
-        const when = counterpart.map((c) => c.date).join(', ');
-        complain(
-          row.index,
-          `${row.transfer.targetName} already has a transaction for ` +
-            `${formatMoney(-row.amountCents)} on ${when}, which is not part of a transfer. ` +
-            `This row is dated ${row.date}, and the two sides of one movement are often a ` +
-            `day apart. The transfer would put a second row there.`,
-          `If that is this same movement, already imported, drop this row; if it is a ` +
-            `different one, set allow_duplicate on row ${row.index + 1}.`,
         );
       }
     }

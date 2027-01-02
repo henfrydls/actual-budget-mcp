@@ -228,7 +228,7 @@ function shiftDate(date: string, days: number): string {
  * usually not `allow_duplicate` at all: the movement is already recorded, as
  * one side of it, and what is missing is the link rather than the money.
  */
-export function describeCounterpartClash(
+function describeCounterpartClash(
   existing: ExistingTransaction[],
   targetAccountName: string,
   /**
@@ -249,13 +249,7 @@ export function describeCounterpartClash(
     '',
   ];
 
-  for (const t of existing) {
-    const bits = [t.date, formatMoney(t.amount), targetAccountName];
-    if (t.payeeName) bits.push(t.payeeName);
-    if (t.notes) bits.push(t.notes);
-    lines.push(`  ${bits.join('  ')}`);
-    lines.push(`    id: ${t.id}`);
-  }
+  for (const t of existing) lines.push(...describeExisting(t, targetAccountName));
 
   // From the dates themselves. Same day, a day either side, or a mix of the
   // two when more than one row matched.
@@ -295,7 +289,7 @@ export function describeCounterpartClash(
  * brought with it. `transferPayeeId` is the payee that stands for the other
  * account.
  */
-export function describeSourceClash(
+function describeSourceClash(
   existing: ExistingTransaction[],
   accountName: string,
   transferPayeeId: string,
@@ -319,6 +313,108 @@ export function describeSourceClash(
     advice,
     'If this is a different payment, call again with allow_duplicate: true.',
   ]);
+}
+
+/** A transfer about to be written, seen from the account its first row goes in. */
+export interface PlannedTransfer {
+  accountId: string;
+  accountName: string;
+  targetId: string;
+  targetName: string;
+  /** The payee that stands for the target account. */
+  payeeId: string;
+  date: string;
+  /** The amount of the row in `accountId`. */
+  amountCents: number;
+}
+
+/** What is already recorded that a transfer could repeat. */
+export interface TransferClash {
+  /** The same transfer, whichever side it was written from. */
+  same: ExistingTransaction[];
+  /** Ordinary rows that could be this payment, in each account. */
+  source: ExistingTransaction[];
+  target: ExistingTransaction[];
+}
+
+/**
+ * Everything a transfer could repeat, or null when there is nothing.
+ *
+ * All of it in one answer, because `allow_duplicate` skips every check: when
+ * only the first finding was named, a retry of a transfer that had landed was
+ * told about an unrelated coffee, and the flag it offered wrote the transfer a
+ * second time. Every tool that writes a transfer asks here, so the three of
+ * them find the same things.
+ */
+export async function findTransferClash(
+  plan: PlannedTransfer,
+  options: { alreadyPulled?: boolean } = {},
+): Promise<TransferClash | null> {
+  const { accountId, targetId, date, amountCents } = plan;
+  const existing = await findPossibleDuplicates(accountId, date, amountCents, options);
+  const pulled = { alreadyPulled: true };
+  const clash = {
+    same: existing.filter((t) => t.isTransfer && t.payeeId === plan.payeeId),
+    source: await findUnlinkedCounterpart(accountId, date, -amountCents, pulled),
+    target: await findUnlinkedCounterpart(targetId, date, amountCents, pulled),
+  };
+  return clash.same.length + clash.source.length + clash.target.length > 0 ? clash : null;
+}
+
+export function describeTransferClash(clash: TransferClash, plan: PlannedTransfer): string[] {
+  const { same, source, target } = clash;
+  const { accountName, targetName } = plan;
+  if (source.length + target.length === 0) {
+    return describePossibleDuplicates(same, accountName, [
+      'Same two accounts, same date, same amount. If this is a second, genuine',
+      'movement rather than the same one recorded twice, call again with',
+      'allow_duplicate: true. Two identical transfers in a day are ordinary:',
+      'a withdrawal split across two operations, or a card paid twice.',
+    ]);
+  }
+  if (same.length + target.length === 0) {
+    return describeSourceClash(source, accountName, plan.payeeId);
+  }
+  if (same.length + source.length === 0) {
+    return describeCounterpartClash(target, targetName, plan.date);
+  }
+
+  const rows = (title: string, found: ExistingTransaction[], account: string) =>
+    found.length === 0
+      ? []
+      : ['', title, ...found.flatMap((t) => describeExisting(t, account))];
+  return [
+    same.length > 0
+      ? `This transfer already exists, ${NOTHING_CREATED}`
+      : `Both accounts already have a row that could be this payment, ${NOTHING_CREATED}`,
+    ...rows('The same transfer, on the same date for the same amount:', same, accountName),
+    ...rows(`Not part of a transfer, in ${accountName}:`, source, accountName),
+    ...rows(`Not part of a transfer, in ${targetName}:`, target, targetName),
+    '',
+    ...(same.length > 0
+      ? [
+          'If you are repeating a call, the transfer is in and there is nothing more to do. The',
+          'other rows have the same amount and may be unrelated. Only if this is a second,',
+          'genuine transfer, call again with allow_duplicate: true.',
+        ]
+      : [
+          'If they are the two sides of this payment, both are recorded and a transfer would put',
+          'it in twice. If this is a different payment, call again with allow_duplicate: true.',
+        ]),
+  ];
+}
+
+/** One row already in the budget, with what it takes to recognise it. */
+function describeExisting(t: ExistingTransaction, accountName: string): string[] {
+  const bits = [t.date, formatMoney(t.amount), accountName];
+  if (t.payeeName) bits.push(t.payeeName);
+  if (t.notes) bits.push(t.notes);
+  // Said, not left to be inferred: the far leg of a transfer is an ordinary
+  // row in this account and reads as income or spending that was already
+  // recorded. Knowing it is a transfer is what tells the caller whether
+  // their own entry is the duplicate or the other half of a movement.
+  if (t.isTransfer) bits.push('(one leg of a transfer)');
+  return [`  ${bits.join('  ')}`, `    id: ${t.id}`];
 }
 
 /**
@@ -362,18 +458,7 @@ export function describePossibleDuplicates(
     '',
   ];
 
-  for (const t of existing) {
-    const bits = [t.date, formatMoney(t.amount), accountName];
-    if (t.payeeName) bits.push(t.payeeName);
-    if (t.notes) bits.push(t.notes);
-    // Said, not left to be inferred: the far leg of a transfer is an ordinary
-    // row in this account and reads as income or spending that was already
-    // recorded. Knowing it is a transfer is what tells the caller whether
-    // their own entry is the duplicate or the other half of a movement.
-    if (t.isTransfer) bits.push('(one leg of a transfer)');
-    lines.push(`  ${bits.join('  ')}`);
-    lines.push(`    id: ${t.id}`);
-  }
+  for (const t of existing) lines.push(...describeExisting(t, accountName));
 
   // The way through is the caller's to choose, and it is not the same for
   // every tool that creates. `reconcile_currency_residual` computes what it

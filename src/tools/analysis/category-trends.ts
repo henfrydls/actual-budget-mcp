@@ -18,6 +18,7 @@ import type {
 import { describeError } from '../../utils/errors.js';
 import { isIncome } from '../../utils/income.js';
 import {
+  activityOf,
   readWindow,
   budgetMonthOrMissing,
   hasEnded,
@@ -103,15 +104,21 @@ async function singleCategoryTrend(
   const categories = await api.getCategories();
   const catEntity = categories.find((c) => c.id === categoryId);
   const catName = catEntity?.name || category;
+  const income = isIncome(
+    (await api.getCategoryGroups()).find((g) => g.id === catEntity?.group_id),
+    catEntity,
+  );
+  /** A month that did what the category is for: spend, or receive. */
+  const counts = (figure: number) => (income ? figure > 0 : figure < 0);
 
   const lines: string[] = [
     sectionHeader(
-      `Spending Trends: ${catName} (${monthCount} months, ${monthRange[monthRange.length - 1]} to ${monthRange[0]})`,
+      `${income ? 'Income' : 'Spending'} Trends: ${catName} (${monthCount} months, ${monthRange[monthRange.length - 1]} to ${monthRange[0]})`,
     ),
     '',
   ];
 
-  const headers = ['Month', 'Spent', 'Change'];
+  const headers = ['Month', income ? 'Received' : 'Spent', 'Change'];
   const rows: string[][] = [];
   const spentValues: number[] = [];
 
@@ -137,7 +144,7 @@ async function singleCategoryTrend(
     //
     // The month-on-month change is unaffected for ordinary months, since two
     // negatives divide to the same ratio two positives would.
-    spentValues.push(found ? found.spent : 0);
+    spentValues.push(activityOf(found));
   }
 
   for (let i = 0; i < months.length; i++) {
@@ -174,7 +181,7 @@ async function singleCategoryTrend(
   // month that received money is not either, and would drag the average
   // towards zero as if less had been spent. Nor is one that has not ended: on
   // the 2nd it lowered the average and announced a fall every single month.
-  const validValues = spentValues.filter((v, i) => v < 0 && hasEnded(months[i]));
+  const validValues = spentValues.filter((v, i) => counts(v) && hasEnded(months[i]));
   if (validValues.length > 0) {
     const avg = Math.round(
       validValues.reduce((sum, v) => sum + v, 0) / validValues.length,
@@ -213,8 +220,8 @@ async function singleCategoryTrend(
       }
     }
     lines.push(...notEndedNote(months, 'The average and the trend'));
-  } else if (spentValues.some((v) => v < 0)) {
-    lines.push('', 'No month with spending here has ended yet, so there is no average.');
+  } else if (spentValues.some(counts)) {
+    lines.push('', `No month with ${income ? 'income' : 'spending'} here has ended yet, so there is no average.`);
   }
 
   return { content: [{ type: 'text' as const, text: lines.join("\n") }] };
@@ -310,7 +317,7 @@ async function topCategoryTrends(
       // #133 bug lived in both: an audit found this one still negating a
       // magnitude, so a month that received 2,430.00 read as -2,430.00 spent
       // with a change of +507.5%.
-      values.push(found ? found.spent : 0);
+      values.push(activityOf(found));
     }
 
     // Only the months that spent, as in the single-category mode. Averaging a

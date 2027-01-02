@@ -1,5 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync, existsSync, mkdirSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  utimesSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { claimDataDir, crowdedNotice, readDataDirLock, LOCK_FILE } from '../data-dir-lock.js';
@@ -241,3 +250,68 @@ describe('the line about a crowded directory', () => {
     expect(crowdedNotice(claimDataDir('1.0.0'))).toBeUndefined();
   });
 });
+
+// A volume at the root of a container: the user the server runs as can write
+// in it and cannot create anything beside it. Root can, so it is skipped there.
+describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'a data dir with nothing writable beside it',
+  () => {
+    let cache: string;
+    /** The lock of a server in another container, touched some seconds ago. */
+    const elsewhere = (dir: string, secondsAgo: number) => {
+      const file = join(dir, LOCK_FILE);
+      writeFileSync(
+        file,
+        JSON.stringify({
+          pid: 1,
+          startedAt: '2026-01-01T00:00:00.000Z',
+          version: '0.0.0',
+          instance: 'another',
+          place: 'another-container',
+        }),
+      );
+      const at = new Date(Date.now() - secondsAgo * 1000);
+      utimesSync(file, at, at);
+    };
+    beforeEach(() => {
+      cache = join(root, 'cache');
+      mkdirSync(cache);
+      chmodSync(root, 0o555);
+    });
+    afterEach(() => chmodSync(root, 0o755));
+
+    it('steps aside to a folder that works, inside the configured one', () => {
+      elsewhere(cache, 5);
+      const claim = claimDataDir('1.0.0');
+
+      expect(claim.contended).toBe(cache);
+      expect(claim.dataDir.startsWith(cache + '/')).toBe(true);
+      writeFileSync(join(claim.dataDir, 'budget'), 'x');
+      expect(readFileSync(join(claim.dataDir, 'budget'), 'utf8')).toBe('x');
+      expect(readDataDirLock(claim.dataDir)?.pid).toBe(process.pid);
+      expect(claim.others).toHaveLength(1);
+    });
+
+    it('goes past the folders that others are in, and counts them', () => {
+      elsewhere(cache, 5);
+      const second = join(cache, '.actual-mcp-2');
+      mkdirSync(second);
+      elsewhere(second, 5);
+      const claim = claimDataDir('1.0.0');
+
+      expect(claim.dataDir).toBe(join(cache, '.actual-mcp-3'));
+      expect(claim.others).toHaveLength(2);
+    });
+
+    it('uses the configured one when its last holder has gone quiet', () => {
+      elsewhere(cache, 120);
+      expect(claimDataDir('1.0.0').dataDir).toBe(cache);
+    });
+
+    it('stays on a configured folder that cannot be created, and says nothing else has it', () => {
+      process.env.ACTUAL_DATA_DIR = join(root, 'missing');
+      const claim = claimDataDir('1.0.0');
+      expect(claim).toEqual({ dataDir: join(root, 'missing') });
+    });
+  },
+);

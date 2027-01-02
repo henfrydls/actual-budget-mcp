@@ -8,11 +8,13 @@ import { resolveCategoryId } from '../../utils/resolvers.js';
 import { sectionHeader, formatTable } from '../../utils/formatters.js';
 import type { BudgetMonth, BudgetMonthGroup, BudgetMonthCategory } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
+import { isIncome } from '../../utils/income.js';
 import {
-  NO_AVERAGE,
+  activityOf,
   budgetMonthOrMissing,
   firstMonthWith,
   monthsToAverage,
+  noAverageNote,
   notEndedNote,
   startsLaterNote,
 } from '../../utils/budget-month.js';
@@ -71,7 +73,15 @@ export function registerGetCategoryBalance(server: Registrar): void {
           '',
         ];
 
-        const headers = ['Month', 'Budgeted', 'Spent', 'Balance'];
+        // Income has no balance to roll over, and a budget only on a tracking one.
+        const income = isIncome(
+          groups.find((g) => g.id === catEntity?.group_id),
+          catEntity,
+        );
+        const moved = income ? 'received' : 'spent';
+        const headers = income
+          ? ['Month', 'Budgeted', 'Received']
+          : ['Month', 'Budgeted', 'Spent', 'Balance'];
         const rows: string[][] = [];
         const spent = new Map<string, number>();
         // A month with money budgeted and nothing spent is a real zero.
@@ -91,23 +101,24 @@ export function registerGetCategoryBalance(server: Registrar): void {
           }
 
           if (found) {
+            const activity = activityOf(found);
             rows.push([
               month,
-              formatMoney(found.budgeted),
-              formatMoney(found.spent),
-              formatMoney(found.balance),
+              formatMoney(found.budgeted ?? 0),
+              formatMoney(activity),
+              ...(income ? [] : [formatMoney(found.balance ?? 0)]),
             ]);
-            spent.set(month, found.spent);
+            spent.set(month, activity);
             if (found.budgeted && first !== undefined && month < first) first = month;
           } else {
             // Through the formatter, so a month with nothing in it is
             // written the way every other figure in the table is.
             const nothing = formatMoney(0);
-            rows.push([month, nothing, nothing, nothing]);
+            rows.push([month, ...headers.slice(1).map(() => nothing)]);
           }
         }
 
-        lines.push(formatTable(headers, rows, ['left', 'right', 'right', 'right']));
+        lines.push(formatTable(headers, rows, headers.map((_, i) => (i === 0 ? 'left' : 'right'))));
 
         const months = [...spent.keys()];
         const averaged = monthsToAverage(months, first);
@@ -115,12 +126,12 @@ export function registerGetCategoryBalance(server: Registrar): void {
           const total = averaged.reduce((sum, month) => sum + spent.get(month)!, 0);
           lines.push(
             '',
-            `${averaged.length}-month avg spent: ${formatMoney(Math.round(total / averaged.length))}`,
+            `${averaged.length}-month avg ${moved}: ${formatMoney(Math.round(total / averaged.length))}`,
             ...notEndedNote(months),
             ...startsLaterNote(months, averaged),
           );
         } else if (months.length > 0) {
-          lines.push('', NO_AVERAGE);
+          lines.push('', noAverageNote(months, first));
         }
 
         return { content: [{ type: 'text', text: lines.join('\n') }] };

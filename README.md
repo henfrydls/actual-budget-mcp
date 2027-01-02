@@ -762,8 +762,12 @@ What it does not catch:
 - A transaction that arrives **between the check and the write**. The sync
   narrows that window; it does not close it. This looks before it writes, which
   is not the same as doing both at once.
-- `create_transfer` and `create_split_transaction`, which do not run the check
-  yet, and an opening balance from `create_account`. Tracked in #98.
+- An opening balance from `create_account`, which has no check.
+
+A transfer has a wider check, and it is the same one whichever tool writes it.
+It looks for the same transfer, and in both accounts for an ordinary row of that
+amount up to a day before or after, which is how a bank import brings one side
+in. Everything found comes back in one reply.
 
 #### reconcile_currency_residual and rows that are not marked cleared
 
@@ -1025,8 +1029,10 @@ The same thing, with four things worth knowing before you write the manifest:
 
 - **One replica.** Two processes sharing one budget cache is what drives a
   budget out of sync, so a second replica on the same volume does not share
-  it: it steps aside to a directory of its own and downloads everything
-  again. If you need more throughput, give each replica its own volume and
+  it: it steps aside to a directory of its own inside that volume and
+  downloads everything again, which takes the space of one more copy. A
+  container that was killed and comes back within a minute does the same,
+  because its old lock still looks alive. If you need more throughput, give each replica its own volume and
   its own budgets, not a copy of the same ones.
 - **The image runs as uid 1000** (`node`), so the volume needs
   `securityContext: {runAsUser: 1000, fsGroup: 1000}` or the first write to

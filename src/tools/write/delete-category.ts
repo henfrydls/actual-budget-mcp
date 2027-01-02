@@ -45,6 +45,15 @@ export async function deleteCategoryGuarded(
         'one. Nothing was deleted.',
     );
   }
+  // Actual refuses this one, and only once it is confirmed.
+  if (transferCat && Boolean(transferCat.is_income) !== Boolean(cat?.is_income)) {
+    const kind = (c: typeof cat) => (c?.is_income ? 'income' : 'spending');
+    throw new Error(
+      `"${catName}" is a category for ${kind(cat)} and "${transferCat.name}" is for ` +
+        `${kind(transferCat)}, and Actual does not move transactions between the two. Pass ` +
+        'another one of the same kind. Nothing was deleted.',
+    );
+  }
   const { total, parts } = await countWithCategory(categoryId);
   const inSplits =
     parts === 0 ? '' : parts === total ? ', all of them parts of splits' : `, ${parts} of them parts of splits`;

@@ -334,8 +334,8 @@ describe.skipIf(skip)('allow_duplicate on one row', () => {
     } as never);
     const text = lines.join('\n');
 
-    expect(text).toContain('already has a transaction on 2026-10-01');
-    expect(text).toContain('already has a transaction for');
+    expect(text).toContain('Checking already has a transaction for -50.00 on 2026-10-01');
+    expect(text).toContain('Card already has a transaction for 50.00 on 2026-10-01');
     // One entry for the row, with its findings under it, and the heading
     // counts rows: this is one row however many things were found about it.
     // The transfer summary numbers its lines the same way, so the ones
