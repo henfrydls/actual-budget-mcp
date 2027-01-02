@@ -10,6 +10,7 @@ vi.mock('../../../connection.js', () => ({
 
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { createRuleFromInput } from '../../write/create-rule.js';
+import { describeRule, loadRuleNames } from '../../../utils/rule-describe.js';
 
 const skip = process.env.SKIP_ACTUAL_INTEGRATION === '1';
 
@@ -80,6 +81,70 @@ describe.skipIf(skip)('a rule written with names', () => {
 
     const elsewhere = await importInto(savings, '2026-09-02', 'Anyone');
     expect(elsewhere?.category ?? null, 'it caught another account too').toBeNull();
+  }, 60_000);
+
+  it('catches a transaction by the group of its account, which Actual 27.1 added', async () => {
+    await budget('rule-account-group');
+    const cards = await api.createAccountGroup({ name: 'Cards' });
+    await api.createAccountGroup({ name: 'Cash' });
+    await api.updateAccount(checking, { account_group_id: cards });
+    const write = (op: string, value: string | string[], field = 'category', to = 'Fun') =>
+      createRuleFromInput({
+        condition_field: 'account_group',
+        condition_op: op,
+        condition_value: value,
+        action_field: field,
+        action_value: to,
+      });
+
+    await write('is', 'cards');
+    expect((await importInto(checking, '2026-09-01', 'Anyone'))?.category).toBe(fun);
+    expect((await importInto(savings, '2026-09-02', 'Anyone'))?.category ?? null).toBeNull();
+
+    // A rule made in the app is listed by name, and not as a broken one.
+    const [rule] = await api.getRules();
+    const said = describeRule(rule as never, await loadRuleNames());
+    expect(said.conditions.join()).toContain('account_group is Cards');
+    expect([...said.conditions, ...said.actions].join()).not.toContain('warning');
+
+    await write('oneOf', ['Cards', 'Cash']);
+    await expect(write('is', 'Card')).rejects.toThrow(/account group/);
+    // Compared against the id, like the other fields of its kind.
+    await expect(write('contains', 'Car')).rejects.toThrow(/stores that field as an id/);
+    expect(await api.getRules()).toHaveLength(2);
+  }, 60_000);
+
+  it('tells apart two account groups that read the same', async () => {
+    await budget('rule-account-group-twins');
+    const first = await api.createAccountGroup({ name: 'Cards' });
+    // Actual refuses a second `Cards`, and takes one with a space after it.
+    const second = await api.createAccountGroup({ name: 'Cards ' });
+    const names = await loadRuleNames();
+    for (const id of [first, second]) {
+      const said = describeRule(
+        {
+          conditions: [{ field: 'account_group', op: 'is', value: id }],
+          actions: [{ op: 'set', field: 'notes', value: 'x' }],
+        },
+        names,
+      );
+      expect(said.conditions.join()).toContain(`(${id})`);
+    }
+  }, 60_000);
+
+  it('says that a rule setting account_group does nothing, not that it breaks imports', async () => {
+    await budget('rule-account-group-set');
+    const cards = await api.createAccountGroup({ name: 'Cards' });
+    const said = describeRule(
+      {
+        conditions: [{ field: 'notes', op: 'is', value: 'x' }],
+        actions: [{ op: 'set', field: 'account_group', value: cards }],
+      },
+      await loadRuleNames(),
+    );
+    expect([...said.kinds]).toEqual(['nothing']);
+    expect(said.actions.join()).toContain('cannot change the group of an account');
+    expect(said.actions.join()).not.toContain('Delete this rule');
   }, 60_000);
 
   it('catches transactions from any payee in a list (#171)', async () => {

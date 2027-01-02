@@ -8,7 +8,7 @@
     "source": "github",
     "id": "henfrydls/actual-budget-mcp"
   },
-  "version": "0.14.0",
+  "version": "0.14.1",
   "websiteUrl": "https://actual-mcp.henfrydls.com",
   "icons": [
     {
@@ -23,7 +23,7 @@
     {
       "registryType": "npm",
       "identifier": "actual-budget-mcp",
-      "version": "0.14.0",
+      "version": "0.14.1",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -90,7 +90,7 @@
         },
         {
           "name": "ACTUAL_TOOLSET",
-          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.9 KiB of tool descriptions instead of 42.4 KiB on every connection. Defaults to full",
+          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.9 KiB of tool descriptions instead of 42.5 KiB on every connection. Defaults to full",
           "isRequired": false
         },
         {
@@ -139,7 +139,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/henfrydls/actual-budget-mcp:0.14.0",
+      "identifier": "ghcr.io/henfrydls/actual-budget-mcp:0.14.1",
       "transport": {
         "type": "stdio"
       },
@@ -199,7 +199,7 @@
         },
         {
           "name": "ACTUAL_TOOLSET",
-          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.9 KiB of tool descriptions instead of 42.4 KiB on every connection. Defaults to full",
+          "description": "Set to chat to offer the 18 everyday tools instead of all 45, which is 18.9 KiB of tool descriptions instead of 42.5 KiB on every connection. Defaults to full",
           "isRequired": false
         },
         {

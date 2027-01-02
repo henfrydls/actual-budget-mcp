@@ -30,7 +30,13 @@
  * from the three fields the issue happened to name, and the next field the
  * engine adds would be missed the same way.
  */
-export const ID_FIELDS = new Set(['payee', 'category', 'category_group', 'account']);
+export const ID_FIELDS = new Set([
+  'payee',
+  'category',
+  'category_group',
+  'account',
+  'account_group',
+]);
 
 /** Operators that compare text, and therefore cannot work on an id field. */
 export const TEXT_OPS = new Set(['contains', 'doesNotContain', 'matches']);
@@ -46,7 +52,7 @@ export function isTextOpOnIdField(field: string, op: string): boolean {
  * `oneOf` used to fail outright from here, since the engine wants an array and
  * a single string went out, and `is` with a name only worked where the name
  * was resolved before saving. Both are fixed (#170, #171), so a name works on
- * all four fields and `oneOf` takes a list of them.
+ * all of them and `oneOf` takes a list of them.
  *
  * Matching a payee as text is awkward, and neither field covers every case.
  * The engine fills `payee_name` in only when the transaction's payee is one
@@ -80,7 +86,7 @@ function alternativeFor(field: string): string {
       );
     default:
       // Every one of these resolves a whole name to an id now (#170), so the
-      // name works in all four, and `oneOf` takes a list of them (#171).
+      // name works in all of them, and `oneOf` takes a list of them (#171).
       return `Use \`is\`, or \`oneOf\` with a list, and a ${field.replace('_', ' ')} name.`;
   }
 }
@@ -118,7 +124,7 @@ export function warnTextOpOnIdField(field: string, op: string): string {
 /**
  * The fields the engine accepts a list on, for `oneOf` and `notOneOf`.
  *
- * Measured against the engine, one rule per field: the four id fields plus
+ * Measured against the engine, one rule per field: the id fields plus
  * the two string fields that are not `notes`. Everything else answers with a
  * bare "Failed creating a new rule", which tells the caller nothing about
  * which part of their rule was wrong.
@@ -133,6 +139,7 @@ export const LIST_FIELDS = new Set([
   'category',
   'category_group',
   'account',
+  'account_group',
   'payee_name',
   'imported_payee',
 ]);
@@ -214,6 +221,7 @@ export const BOOLEAN_OPS: ReadonlySet<string> = new Set(['is']);
  */
 export const RULE_FIELDS: ReadonlySet<string> = new Set([
   'account',
+  'account_group',
   'amount',
   'category',
   'category_group',
@@ -239,7 +247,8 @@ export const RULE_FIELDS: ReadonlySet<string> = new Set([
  * as the rules #167 and #170 left behind.
  *
  * The object is a transaction row plus what `prepareTransactionForRules` adds
- * to it, which is `payee_name` and `category_group` and nothing else. Three
+ * to it, which is `payee_name`, `category_group` and, from Actual 27.1,
+ * `account_group`, and nothing else. Three
  * fields in `FIELD_INFO` are therefore unreachable: `transfer`, `parent` and
  * `saved`. A transaction row has `transfer_id` and `is_parent`, under those
  * names, and nothing ever copies them across.
@@ -253,6 +262,7 @@ export const RULE_FIELDS: ReadonlySet<string> = new Set([
  */
 export const MATCHABLE_FIELDS: ReadonlySet<string> = new Set([
   'account',
+  'account_group',
   'amount',
   'category',
   'category_group',
@@ -322,7 +332,8 @@ export function refuseMatchingField(field: string): string {
  *
  *   category_group   accepted, and did nothing at all: the row came back
  *                    with no category. A rule that reads as if it files
- *                    transactions and has never filed one.
+ *                    transactions and has never filed one. The same for
+ *                    account_group, which the engine takes off the row.
  *
  *   saved, transfer  the import failed as a whole, with
  *   and parent       `Field "<name>" does not exist on table transactions`.
@@ -364,6 +375,9 @@ export function refuseSettingField(field: string): string {
       ? 'A transaction is filed under a category, not under a group, so Actual keeps no ' +
         'column for this and the rule would be created and then do nothing at all: ' +
         'measured, a transaction that matched came back with no category. '
+      : field === 'account_group'
+        ? 'Which group an account is in belongs to the account, so the rule would be created ' +
+          'and then do nothing at all. To move the transaction, set `account`. '
       : `Actual keeps no column of that name on a transaction, so the rule would be ` +
         `created and then every import with a transaction matching it would fail as a ` +
         `whole, with \`Field "${field}" does not exist on table transactions\`. Measured, ` +

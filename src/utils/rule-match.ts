@@ -6,7 +6,8 @@
  * which turns the conditions into a query, and the two do not agree. Measured
  * over 250 conditions: as a query, `contains "%"` matches every row with text,
  * `contains "ñ"` matches a plain n, a tag matches only in its own case, and a
- * condition on payee_name throws. Changing the rows a query finds would change
+ * condition on payee_name throws. That was 26.12: 27.1 takes `%` as text
+ * (actualbudget/actual#9926), and the rules never did otherwise. Changing the rows a query finds would change
  * rows the rule never touches on an import.
  *
  * So the comparison is made here, the way the engine's own rules make it, and

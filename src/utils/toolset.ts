@@ -5,7 +5,7 @@ import type { McpServerLike } from './read-sync.js';
  * Which tools a client is offered (#222).
  *
  * `tools/list` carries every tool on every connection: measured with
- * `scripts/measure-toolset.mjs`, 45 tools and 42.4 KiB, spent before the
+ * `scripts/measure-toolset.mjs`, 45 tools and 42.5 KiB, spent before the
  * first question is asked. Two things come out of that. The context is gone whatever the
  * conversation turns out to be about, and a model choosing between 45
  * descriptions picks the wrong one more often than one choosing between 18.

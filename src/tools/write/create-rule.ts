@@ -258,7 +258,7 @@ function describeBooleanValue(
 /**
  * One value of one of the fields the engine stores by id, resolved to that id.
  *
- * All four match the same way, by id or by the whole name: a rule is stored
+ * They all match the same way, by id or by the whole name: a rule is stored
  * and keeps running, so a name matched loosely in one field and strictly in
  * another is a difference nobody sees until a rule does something nobody
  * asked for.
@@ -285,6 +285,11 @@ async function resolveRuleFieldValue(
     const id = resolveByWholeName(groups, groups, value, 'category group');
     return { id, name: groups.find((g) => g.id === id)?.name ?? value };
   }
+  if (field === 'account_group') {
+    const groups = await api.getAccountGroups();
+    const id = resolveByWholeName(groups, groups, value, 'account group');
+    return { id, name: groups.find((g) => g.id === id)?.name ?? value };
+  }
   if (field === 'account') {
     const accounts = await api.getAccounts();
     const open = accounts.filter((a) => !(a as { closed?: boolean }).closed);
@@ -298,7 +303,7 @@ async function resolveRuleFieldValue(
  * A rule value, which is one id or a list of them.
  *
  * `oneOf` and `notOneOf` take an array: measured, the engine accepts
- * `["<id>"]` on all four id fields and rejects a single string outright, with
+ * `["<id>"]` on all the id fields and rejects a single string outright, with
  * a bare "Failed creating a new rule" (#171). A caller passing one string to
  * `oneOf` meant a list of one, so it becomes one rather than an error.
  */
@@ -312,7 +317,7 @@ async function resolveRuleValue(
 
   // Refused here rather than by the engine, which answers a list on the wrong
   // field with a bare "Failed creating a new rule" and says nothing about
-  // which part was wrong. Measured, one rule per field: the four id fields
+  // which part was wrong. Measured, one rule per field: the id fields
   // plus payee_name and imported_payee take a list, and nothing else does.
   if (LIST_OPS.has(op) && !LIST_FIELDS.has(field)) {
     throw new Error(refuseListOnField(field, op));
@@ -553,7 +558,7 @@ export function registerCreateRule(server: Registrar): void {
       condition_field: z
         .string()
         .describe(
-          'Field to match: payee, payee_name, category, category_group, account, amount, ' +
+          'Field to match: payee, payee_name, category, category_group, account, account_group, amount, ' +
             'notes, date, imported_payee, cleared, reconciled',
         ),
       condition_op: z
