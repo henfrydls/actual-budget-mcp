@@ -297,7 +297,8 @@ npx -y actual-budget-mcp --verify
 ```
 
 It connects, downloads the budget and prints how many accounts and category groups it
-found. Running it without those variables reports them as missing, which is about the
+found. With several budgets in `ACTUAL_BUDGET_IDS` it does that for each one, and fails if
+any of them fails. Running it without those variables reports them as missing, which is about the
 command, not about your install.
 
 **After changing your client's configuration, restart the client.** Claude Desktop, Claude
@@ -950,8 +951,9 @@ credential that may only read cannot write in any budget rather than in some
 of them.
 
 What a worker is started with is built rather than inherited, which matters
-once this runs in a container: `TZ`, the proxy variables and the certificate
-paths are passed down, because they are facts about the machine and a budget
+once this runs in a container: `TZ`, the proxy variables (with
+`NODE_USE_ENV_PROXY`, which Node needs to use them) and the certificate
+settings are passed down, because they are facts about the machine and a budget
 is full of dates, while the HTTP port and its credentials are not, because a
 worker has no door of its own.
 
@@ -1132,7 +1134,7 @@ than one budget, so it is not counted here: see
 
 **get_transactions** - `account` (optional): account name | `start_date` / `end_date` (optional): YYYY-MM-DD or natural language | `category` (optional): category name, matched on any part of it, or a full category ID | `payee` (optional): payee name | `min_amount` / `max_amount` (optional): lowest and highest amount, with the sign, so expenses of at least 500 are `max_amount: -500` | `notes_contains` (optional): text to find in the notes, case-insensitive, matching the note of the split a transaction belongs to as well; searches every date unless you give a range | `uncategorized` (optional): only transactions with no category, leaving out split parents, transfers between accounts on the same side of the budget, and off-budget accounts; searches all dates unless you give a range | `limit` (optional, default 50): cuts the list and not the total, which covers every match. The first column is the `transaction_id` that `update_transaction`, `recategorize_transaction` and `delete_transaction` take. The last one, `imported_payee`, is the text the bank or the import sent, before a rule or a rename changed the payee
 
-**get_category_balance** - `category` (required): category name or ID | `months` (optional, default 3): how many months the window covers, and the default is a default, not a limit | `month` (optional): the month the window ends in, defaulting to this month, so a past period can be asked for directly. The average covers only months that have ended
+**get_category_balance** - `category` (required): category name or ID | `months` (optional, default 3): how many months the window covers, and the default is a default, not a limit | `month` (optional): the month the window ends in, defaulting to this month, so a past period can be asked for directly. The average covers only months that have ended, from the first one with activity
 
 **get_budget_summary** - `month` (optional): YYYY-MM or natural language. A group with nothing budgeted against it gets no percentage: a share of a non-positive budget has no correct reading, so the row says what it is instead.
 
@@ -1161,7 +1163,7 @@ than one budget, so it is not counted here: see
 
 **spending_by_category** - `start_date` / `end_date` (optional): date range | `include_income` (optional, default false) | `limit` (optional, default 20): cuts the list, not the totals or the shares. It counts each half of a split against its own category and leaves off-budget accounts out, using the same sum as the month cross-check. The share column is a share **of spending**, so a category whose net for the period is positive (a refund, a reimbursement) is still listed but carries no share, and the footer separates spending, money in and the net. Otherwise a single incoming row shrinks the denominator and the shares add up to more than 100%.
 
-**monthly_summary** - `months` (optional, default 3): number of months to show. The month in progress is shown, and left out of the averages
+**monthly_summary** - `months` (optional, default 3): number of months to show. The averages leave out the month in progress and the ones before anything was recorded, which are shown
 
 </details>
 

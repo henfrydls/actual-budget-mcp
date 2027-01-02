@@ -52,9 +52,12 @@ const PLATFORM = [
   'https_proxy',
   'NO_PROXY',
   'no_proxy',
+  // Without it Node ignores the six above.
+  'NODE_USE_ENV_PROXY',
   // And who it is willing to believe once it gets there.
   'SSL_CERT_FILE',
   'SSL_CERT_DIR',
+  'NODE_TLS_REJECT_UNAUTHORIZED',
 ];
 
 /**

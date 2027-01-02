@@ -105,3 +105,10 @@ describe('probeTarget', () => {
     expect(probeTarget('')).toBeNull();
   });
 });
+
+describe('an IPv6 address', () => {
+  it('goes to the socket without its brackets', () => {
+    expect(probeTarget('http://[::1]:5007')).toEqual({ host: '::1', port: 5007 });
+    expect(probeTarget('https://[fe80::1]')).toEqual({ host: 'fe80::1', port: 443 });
+  });
+});

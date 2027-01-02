@@ -1,7 +1,16 @@
-import { readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { readEnv } from './env.js';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 
 export const LOCK_FILE = '.actual-mcp-lock.json';
 
@@ -81,6 +90,77 @@ export interface LockInfo {
   pid: number;
   startedAt: string;
   version: string;
+  /** One per process. Two containers can both be pid 1. */
+  instance?: string;
+  /** Where the pid means something: this machine, or this container. */
+  place?: string;
+}
+
+/** This process, and nothing else that ever had its pid. */
+const INSTANCE = randomUUID();
+
+/**
+ * The machine and, on Linux, the group of processes that see each other.
+ *
+ * Two containers on one volume have a name each, unless they share the
+ * network of the host. The namespace tells those apart as well.
+ */
+function here(): string {
+  try {
+    return `${hostname()} ${readlinkSync('/proc/self/ns/pid')}`;
+  } catch {
+    return hostname();
+  }
+}
+
+/**
+ * How a holder in another place shows it is running: it touches its lock.
+ *
+ * Its pid cannot be looked up from here. A lock nobody has touched for this
+ * long is taken over, so a container that was killed costs one start in
+ * another folder at most, and only when it comes back within the minute.
+ */
+const TOUCH_MS = 15_000;
+const SILENT_MS = 60_000;
+const touching = new Map<string, ReturnType<typeof setInterval>>();
+
+function keepTouching(dataDir: string): void {
+  stopTouching(dataDir);
+  const timer = setInterval(() => {
+    try {
+      if (!isOurs(readLock(dataDir))) return stopTouching(dataDir);
+      const now = new Date();
+      utimesSync(lockPath(dataDir), now, now);
+    } catch {
+      // Gone, or read-only. Never a prerequisite.
+    }
+  }, TOUCH_MS);
+  timer.unref();
+  touching.set(dataDir, timer);
+}
+
+function stopTouching(dataDir: string): void {
+  clearInterval(touching.get(dataDir));
+  touching.delete(dataDir);
+}
+
+function isOurs(info: LockInfo | null): boolean {
+  // One written before locks had an instance goes by its pid, as it did then.
+  return info !== null && (info.instance ?? INSTANCE) === INSTANCE && info.pid === process.pid;
+}
+
+/** Whether whoever wrote this lock is still running. */
+function holderIsRunning(info: LockInfo, dataDir: string): boolean {
+  if (isOurs(info)) return true;
+  if (info.place === undefined || info.place === here()) {
+    // Our own pid on another instance is one from before, whose pid we got.
+    return info.pid !== process.pid && isAlive(info.pid);
+  }
+  try {
+    return Date.now() - statSync(lockPath(dataDir)).mtimeMs < SILENT_MS;
+  } catch {
+    return false;
+  }
 }
 
 export interface LockResult {
@@ -109,8 +189,8 @@ function lockPath(dataDir: string): string {
   return join(dataDir, LOCK_FILE);
 }
 
-/** The live holder of this data dir, or null if nobody holds it. */
-export function readDataDirLock(dataDir: string): LockInfo | null {
+/** What the lock says, whoever wrote it and whether or not they are there. */
+function readLock(dataDir: string): LockInfo | null {
   let raw: string;
   try {
     raw = readFileSync(lockPath(dataDir), 'utf8');
@@ -126,8 +206,13 @@ export function readDataDirLock(dataDir: string): LockInfo | null {
     return null;
   }
 
-  if (typeof info?.pid !== 'number' || !isAlive(info.pid)) return null;
-  return info;
+  return typeof info?.pid === 'number' ? info : null;
+}
+
+/** The live holder of this data dir, or null if nobody holds it. */
+export function readDataDirLock(dataDir: string): LockInfo | null {
+  const info = readLock(dataDir);
+  return info !== null && holderIsRunning(info, dataDir) ? info : null;
 }
 
 /**
@@ -145,7 +230,7 @@ export function readDataDirLock(dataDir: string): LockInfo | null {
  */
 export function acquireDataDirLock(dataDir: string, version: string): LockResult {
   const holder = readDataDirLock(dataDir);
-  if (holder && holder.pid !== process.pid) {
+  if (holder && !isOurs(holder)) {
     return { acquired: false, heldBy: holder };
   }
 
@@ -153,6 +238,8 @@ export function acquireDataDirLock(dataDir: string, version: string): LockResult
     pid: process.pid,
     startedAt: new Date().toISOString(),
     version,
+    instance: INSTANCE,
+    place: here(),
   };
 
   // Created exclusively so two servers starting at the same moment cannot both
@@ -161,6 +248,7 @@ export function acquireDataDirLock(dataDir: string, version: string): LockResult
   // which is exactly the case #71 is about. A plain write would let both win.
   try {
     writeFileSync(lockPath(dataDir), JSON.stringify(info), { flag: 'wx' });
+    keepTouching(dataDir);
     return { acquired: true };
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') {
@@ -173,9 +261,10 @@ export function acquireDataDirLock(dataDir: string, version: string): LockResult
   // The file existed. Either it is stale, in which case take it over, or
   // someone claimed it between our check and our write.
   const now = readDataDirLock(dataDir);
-  if (now && now.pid !== process.pid) return { acquired: false, heldBy: now };
+  if (now && !isOurs(now)) return { acquired: false, heldBy: now };
   try {
     writeFileSync(lockPath(dataDir), JSON.stringify(info));
+    keepTouching(dataDir);
   } catch {
     // As above: never a prerequisite.
   }
@@ -184,9 +273,9 @@ export function acquireDataDirLock(dataDir: string, version: string): LockResult
 
 /** Drop our own lock. A lock held by anyone else is left alone. */
 export function releaseDataDirLock(dataDir: string): void {
+  stopTouching(dataDir);
   try {
-    const raw = readFileSync(lockPath(dataDir), 'utf8');
-    if ((JSON.parse(raw) as LockInfo)?.pid !== process.pid) return;
+    if (!isOurs(readLock(dataDir))) return;
     unlinkSync(lockPath(dataDir));
   } catch {
     // Nothing to release, or someone removed it first.
@@ -307,7 +396,7 @@ function liveNeighbours(configured: string): LockInfo[] {
   const found: LockInfo[] = [];
   for (let n = 1; n <= MAX_SIBLINGS; n++) {
     const lock = readDataDirLock(n === 1 ? configured : `${configured}-${n}`);
-    if (lock && lock.pid !== process.pid) found.push(lock);
+    if (lock && !isOurs(lock)) found.push(lock);
   }
   return found;
 }

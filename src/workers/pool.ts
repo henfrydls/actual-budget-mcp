@@ -81,6 +81,14 @@ const BUFFER_BYTES = 32 * 1024 * 1024;
  */
 const WRITE_TIMEOUT_MS = 60 * 60_000;
 /**
+ * And how long a budget has to open.
+ *
+ * It was the SDK's minute, and the first download of a large budget takes
+ * longer. The calls do not wait for this, they wait for `readyMs`: this is
+ * only when the worker is given up on.
+ */
+const OPEN_TIMEOUT_MS = 60 * 60_000;
+/**
  * And how long a read waits.
  *
  * The SDK's own default, written down here because the answer names it:
@@ -123,6 +131,7 @@ export interface PoolOptions {
   bufferBytes?: number;
   writeTimeoutMs?: number;
   readTimeoutMs?: number;
+  openTimeoutMs?: number;
   reclaimMs?: number;
   dataDirFor?: (budgetId: string) => string;
   log?: (line: string) => void;
@@ -195,6 +204,14 @@ export class WorkerPool {
    * behind cannot quietly raise the number of budgets open at once.
    */
   private readonly retiring = new Set<Worker>();
+  /**
+   * Workers that were told to close and whose process has not exited.
+   *
+   * Until it does it holds the data directory of its budget. A new worker for
+   * that budget started before then finds it locked, steps aside and downloads
+   * the whole budget again. They count as open too, for the same memory.
+   */
+  private readonly closing = new Map<Worker, Promise<void>>();
   private readonly options: Required<Omit<PoolOptions, 'dataDirFor' | 'log'>> &
     Pick<PoolOptions, 'dataDirFor' | 'log'>;
   private stopped = false;
@@ -209,6 +226,7 @@ export class WorkerPool {
       bufferBytes: options.bufferBytes ?? BUFFER_BYTES,
       writeTimeoutMs: options.writeTimeoutMs ?? WRITE_TIMEOUT_MS,
       readTimeoutMs: options.readTimeoutMs ?? READ_TIMEOUT_MS,
+      openTimeoutMs: options.openTimeoutMs ?? OPEN_TIMEOUT_MS,
       reclaimMs: options.reclaimMs ?? RECLAIM_MS,
       dataDirFor: options.dataDirFor,
       log: options.log,
@@ -297,15 +315,10 @@ export class WorkerPool {
   /** The worker to use, or what to tell the caller instead. */
   private async waitingFor(budgetId: string): Promise<{ worker: Worker } | { refusal: ToolReply }> {
     const started = Date.now();
-    let existing = this.workers.get(budgetId);
+    const claimed = await this.claim(budgetId, started);
+    if ('refusal' in claimed) return claimed;
+    const existing = claimed.worker;
 
-    if (existing === undefined) {
-      const room = await this.makeRoom(budgetId, started);
-      if (room !== undefined) return { refusal: room };
-      existing = this.workers.get(budgetId) ?? this.start(budgetId);
-    }
-
-    existing.inFlight += 1;
     const left = this.options.readyMs - (Date.now() - started);
     const ready = await this.within(existing.ready, left);
     if (ready === 'too slow') {
@@ -323,49 +336,81 @@ export class WorkerPool {
     }
     if (ready instanceof Error) {
       existing.inFlight -= 1;
-      this.forget(existing);
-      return { refusal: text(`That budget could not be opened: ${ready.message}`) };
+      // Stopped and not only forgotten: the process can be alive, with the
+      // data directory of this budget.
+      void this.stopWorker(existing, 'its budget could not be opened');
+      return {
+        refusal: text(`That budget could not be opened: ${withoutCredentials(ready.message)}`),
+      };
     }
 
     return { worker: existing };
   }
 
   /**
-   * Room for one more budget, or what to tell the caller.
+   * The worker for this budget, already counted as in use, or what to tell
+   * the caller.
    *
-   * The least recently used worker goes, and only one with nothing in
-   * flight: closing a budget underneath a call that is using it is the
-   * failure the orderly exit exists to avoid (#219). When every worker is
-   * busy, the call waits as it would for a download, and is answered the
-   * same way.
+   * With no room left, the least recently used worker goes, and only one with
+   * nothing in flight: closing a budget underneath a call that is using it is
+   * the failure the orderly exit exists to avoid (#219). When every worker is
+   * busy, the call waits as it would for a download, and is answered the same
+   * way.
+   *
+   * From the check to the claim there is no `await`. With one in between, two
+   * calls for two budgets both saw the last free slot and both took it.
    */
-  private async makeRoom(budgetId: string, started: number): Promise<ToolReply | undefined> {
-    while (
-      this.workers.size + this.retiring.size >= this.options.maxWorkers &&
-      !this.workers.has(budgetId)
-    ) {
-      const idle = [...this.workers.values()]
-        .filter(
-          (worker) =>
-            worker.inFlight === 0 && worker.unfinishedWrites === 0 && worker.stopping !== true,
-        )
-        .sort((a, b) => a.lastUsed - b.lastUsed)[0];
+  private async claim(
+    budgetId: string,
+    started: number,
+  ): Promise<{ worker: Worker } | { refusal: ToolReply }> {
+    for (;;) {
+      if (this.stopped) {
+        return { refusal: text('This server is shutting down and did not run that.') };
+      }
 
+      const open = this.workers.get(budgetId);
+      if (open !== undefined) {
+        open.inFlight += 1;
+        return { worker: open };
+      }
+
+      const leaving = [...this.closing].filter(([worker]) => worker.budgetId === budgetId);
+      if (leaving.length > 0) {
+        await Promise.all(leaving.map(([, closed]) => closed));
+        continue;
+      }
+
+      const held = this.workers.size + this.retiring.size + this.closing.size;
+      if (held < this.options.maxWorkers) {
+        const worker = this.start(budgetId);
+        worker.inFlight += 1;
+        return { worker };
+      }
+
+      // One closing already is the room this is waiting for.
+      const idle =
+        this.closing.size > 0
+          ? undefined
+          : [...this.workers.values()]
+              .filter((worker) => worker.inFlight === 0 && worker.unfinishedWrites === 0)
+              .sort((a, b) => a.lastUsed - b.lastUsed)[0];
       if (idle !== undefined) {
         await this.stopWorker(idle, 'evicted to make room');
         continue;
       }
 
       if (Date.now() - started >= this.options.readyMs) {
-        return text(
-          `This server keeps ${this.options.maxWorkers} budgets open at once and all of them ` +
-            `are busy, so ${budgetId} was not opened. Nothing was read or written, and nothing ` +
-            'was sent to it: ask again in a moment.',
-        );
+        return {
+          refusal: text(
+            `This server keeps ${this.options.maxWorkers} budgets open at once and all of them ` +
+              `are busy, so ${budgetId} was not opened. Nothing was read or written, and nothing ` +
+              'was sent to it: ask again in a moment.',
+          ),
+        };
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    return undefined;
   }
 
   /** Spawn one, and probe it until the budget is actually open. */
@@ -420,8 +465,13 @@ export class WorkerPool {
       this.watch(worker);
       // A real read, because only a read proves the budget is open: the
       // handshake answers long before the file has been downloaded.
-      await client.callTool({ name: 'list_accounts', arguments: {} });
+      await client.callTool(
+        { name: 'list_accounts', arguments: {} },
+        { timeout: this.options.openTimeoutMs },
+      );
     })();
+    // Closed while it opens, with no call left waiting for it.
+    worker.ready.catch(() => undefined);
 
     this.workers.set(budgetId, worker);
     this.touch(worker);
@@ -667,15 +717,13 @@ export class WorkerPool {
    * once; `mayRetry` is false the second time, so this cannot loop.
    */
   private async retryRead(budgetId: string, call: ToolCall): Promise<ToolReply> {
-    const fresh = this.workers.get(budgetId) ?? this.start(budgetId);
-    fresh.inFlight += 1;
+    const fresh = await this.waitingFor(budgetId);
+    if ('refusal' in fresh) return fresh.refusal;
     try {
-      const ready = await this.within(fresh.ready, this.options.readyMs);
-      if (ready === undefined) return await this.dispatch(fresh, call, false);
-      return text(`That budget could not be opened: ${String(ready)}`);
+      return await this.dispatch(fresh.worker, call, false);
     } finally {
-      fresh.inFlight -= 1;
-      this.touch(fresh);
+      fresh.worker.inFlight -= 1;
+      this.touch(fresh.worker);
     }
   }
 
@@ -725,25 +773,32 @@ export class WorkerPool {
    * of the Actual server, which is what clears the session 26.11 keeps, and
    * leaves. The SDK waits two seconds and then signals.
    */
-  private async stopWorker(worker: Worker, why: string): Promise<void> {
-    if (worker.stopping === true) return;
+  private stopWorker(worker: Worker, why: string): Promise<void> {
+    const already = this.closing.get(worker);
+    if (already !== undefined) return already;
+    if (worker.stopping === true) return Promise.resolve();
     worker.stopping = true;
     this.retiring.delete(worker);
     this.forget(worker);
     const said = `[actual-budget-mcp] closing the worker for ${worker.budgetId} (${why})`;
     if (this.options.log) this.options.log(said);
-    try {
-      await worker.client.close();
-    } catch {
+    const closed = worker.client
+      .close()
       // It is on its way out either way.
-    }
+      .catch(() => undefined)
+      .finally(() => this.closing.delete(worker));
+    this.closing.set(worker, closed);
+    return closed;
   }
 
   /** Stop all of them, for the orderly exit. */
   async stop(): Promise<void> {
     this.stopped = true;
     const all = [...this.workers.values(), ...this.retiring];
-    await Promise.all(all.map((worker) => this.stopWorker(worker, 'leaving')));
+    await Promise.all([
+      ...all.map((worker) => this.stopWorker(worker, 'leaving')),
+      ...this.closing.values(),
+    ]);
   }
 
   /** `work`, or `'too slow'`, or the error it failed with. */

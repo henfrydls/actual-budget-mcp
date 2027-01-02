@@ -8,7 +8,14 @@ import { resolveCategoryId } from '../../utils/resolvers.js';
 import { sectionHeader, formatTable } from '../../utils/formatters.js';
 import type { BudgetMonth, BudgetMonthGroup, BudgetMonthCategory } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
-import { budgetMonthOrMissing, hasEnded, notEndedNote } from '../../utils/budget-month.js';
+import {
+  NO_AVERAGE,
+  budgetMonthOrMissing,
+  firstMonthWith,
+  monthsToAverage,
+  notEndedNote,
+  startsLaterNote,
+} from '../../utils/budget-month.js';
 
 export function registerGetCategoryBalance(server: Registrar): void {
   server.tool(
@@ -66,8 +73,9 @@ export function registerGetCategoryBalance(server: Registrar): void {
 
         const headers = ['Month', 'Budgeted', 'Spent', 'Balance'];
         const rows: string[][] = [];
-        let totalSpent = 0;
-        let monthsWithData = 0;
+        const spent = new Map<string, number>();
+        // A month with money budgeted and nothing spent is a real zero.
+        let first = await firstMonthWith({ category: categoryId });
 
         for (const month of monthRange) {
           // Before the budget file starts this throws rather than coming back
@@ -89,10 +97,8 @@ export function registerGetCategoryBalance(server: Registrar): void {
               formatMoney(found.spent),
               formatMoney(found.balance),
             ]);
-            if (hasEnded(month)) {
-              totalSpent += found.spent;
-              monthsWithData++;
-            }
+            spent.set(month, found.spent);
+            if (found.budgeted && first !== undefined && month < first) first = month;
           } else {
             // Through the formatter, so a month with nothing in it is
             // written the way every other figure in the table is.
@@ -103,12 +109,18 @@ export function registerGetCategoryBalance(server: Registrar): void {
 
         lines.push(formatTable(headers, rows, ['left', 'right', 'right', 'right']));
 
-        if (monthsWithData > 0) {
-          lines.push('');
+        const months = [...spent.keys()];
+        const averaged = monthsToAverage(months, first);
+        if (averaged.length > 0) {
+          const total = averaged.reduce((sum, month) => sum + spent.get(month)!, 0);
           lines.push(
-            `${monthsWithData}-month avg spent: ${formatMoney(Math.round(totalSpent / monthsWithData))}`,
-            ...notEndedNote(monthRange),
+            '',
+            `${averaged.length}-month avg spent: ${formatMoney(Math.round(total / averaged.length))}`,
+            ...notEndedNote(months),
+            ...startsLaterNote(months, averaged),
           );
+        } else if (months.length > 0) {
+          lines.push('', NO_AVERAGE);
         }
 
         return { content: [{ type: 'text', text: lines.join('\n') }] };

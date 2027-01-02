@@ -82,3 +82,13 @@ describe('a server address with credentials in it', () => {
     expect(problem).not.toContain('hunter2');
   });
 });
+
+describe('an address without http', () => {
+  it.each(['localhost:5006', 'actual.example:5006', 'ftp://actual.example'])('%s', (address) => {
+    expect(serverUrlProblem(address)).toMatch(/Write it as scheme, host and port/);
+  });
+  it.each(['http://localhost:5006', ' https://actual.example ', 'http://[::1]:5007'])(
+    'accepts %s',
+    (address) => expect(serverUrlProblem(address)).toBeUndefined(),
+  );
+});

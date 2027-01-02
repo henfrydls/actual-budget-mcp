@@ -9,6 +9,7 @@ import './utils/http-timeout.js';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { startedByPool } from './workers/worker-env.js';
+import { everyBudget } from './workers/every-budget.js';
 import { createMcpServer } from './mcp-server.js';
 import { serveOverStdio } from './stdio.js';
 import { isReadOnly } from './utils/mode.js';
@@ -133,15 +134,26 @@ if (process.argv.includes('--verify')) {
   restoreConsole();
   try {
     console.log('Verifying connection to Actual Budget...\n');
-    await ensureConnection();
-    const accounts = await api.getAccounts();
-    const open = accounts.filter((a) => !a.closed);
-    const groups = await api.getCategoryGroups();
-    console.log(`Connected successfully!`);
-    console.log(`  Accounts: ${open.length}`);
-    console.log(`  Category groups: ${groups.length}`);
+    let failed = 0;
+    await everyBudget(async (budgetId) => {
+      try {
+        await ensureConnection();
+        const accounts = await api.getAccounts();
+        const open = accounts.filter((a) => !a.closed);
+        const groups = await api.getCategoryGroups();
+        console.log(budgetId === undefined ? 'Connected successfully!' : `Connected to ${budgetId}`);
+        console.log(`  Accounts: ${open.length}`);
+        console.log(`  Category groups: ${groups.length}`);
+      } catch (error) {
+        if (budgetId === undefined) throw error;
+        // The others are still worth knowing about.
+        failed++;
+        console.error(`Connection to ${budgetId} failed: ${describeError(error)}`);
+      }
+      await shutdown();
+    });
+    if (failed > 0) process.exit(1);
     console.log('\nYour MCP server is ready to use.');
-    await shutdown();
     process.exit(0);
   } catch (error) {
     console.error(`Connection failed: ${describeError(error)}`);
@@ -154,7 +166,7 @@ if (process.argv.includes('--verify')) {
 // opened, and every reason it cannot be served is printed at once, because a
 // deployment corrected one line at a time with a restart between each is how
 // an operator ends up guessing.
-const overHttp = httpRequested();
+const overHttp = httpRequested() && !startedByPool();
 // A token and a host set, and no port: that is an HTTP deployment with one
 // line missing, and starting quietly on stdio answers nothing and looks
 // like the server is up.
@@ -214,7 +226,8 @@ if (chosenToolset() === 'chat') {
 // One worker per budget, when there is more than one (#229). With one
 // budget there is no pool, no child process and nothing routed: this
 // process opens the budget itself, as it always has.
-const pool = servesManyBudgets() ? new WorkerPool() : undefined;
+// And never in a process a pool started, whatever its environment says.
+const pool = servesManyBudgets() && !startedByPool() ? new WorkerPool() : undefined;
 /** The stdio server, kept so that a worker can speak to its pool. */
 let stdioServer: McpServer | undefined;
 usePool(pool);

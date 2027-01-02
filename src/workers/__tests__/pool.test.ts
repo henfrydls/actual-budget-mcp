@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/client';
 import { WorkerPool } from '../pool.js';
 
 const STUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'stub-worker.mjs');
@@ -641,6 +642,106 @@ describe('the worker pool', () => {
       expect([...workers.knownBudgets().keys()], flags.join(' ')).toEqual([]);
       await workers.stop();
     }
+  }, 30_000);
+
+  /** The budgets alive at each moment, from what the processes wrote. */
+  function lives(file: string): { most: number; twice: boolean } {
+    const alive: string[] = [];
+    let most = 0;
+    let twice = false;
+    for (const line of readFileSync(file, 'utf8').trim().split('\n')) {
+      const [what, budget] = line.split(' ');
+      if (what === 'start') {
+        twice ||= alive.includes(budget);
+        alive.push(budget);
+      } else alive.splice(alive.indexOf(budget), 1);
+      most = Math.max(most, alive.length);
+    }
+    return { most, twice };
+  }
+  const life = () => path.join(mkdtempSync(path.join(os.tmpdir(), 'pool-life-')), 'life');
+  const read = { name: 'get_budget_month', readOnly: true };
+
+  it('waits for the process of a budget to go before starting another for it', async () => {
+    const file = life();
+    const workers = pool({ maxWorkers: 1 }, [`--life-file=${file}`, '--exit-ms=400']);
+    await opened(workers, 'sync-one');
+    // The second evicts the first, and the first is asked for while it leaves.
+    const two = workers.call('sync-two', read);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const one = workers.call('sync-one', read);
+    expect(said(await two)).toContain('month of sync-two');
+    expect(said(await one)).toContain('month of sync-one');
+    expect(lives(file)).toEqual({ most: 1, twice: false });
+  }, 30_000);
+
+  it('never has more open than it was told, when the calls arrive together', async () => {
+    const file = life();
+    const workers = pool({ maxWorkers: 2 }, [`--life-file=${file}`, '--exit-ms=100']);
+    await opened(workers, 'sync-one');
+    const replies = await Promise.all(
+      ['sync-two', 'sync-three', 'sync-four', 'sync-two'].map((id) => workers.call(id, read)),
+    );
+    expect(replies.map(said)).toEqual([
+      'month of sync-two',
+      'month of sync-three',
+      'month of sync-four',
+      'month of sync-two',
+    ]);
+    expect(lives(file)).toEqual({ most: 2, twice: false });
+  }, 30_000);
+
+  it('makes room as well for a read it repeats', async () => {
+    const file = life();
+    const died = path.join(path.dirname(file), 'died');
+    const workers = pool({ maxWorkers: 1 }, [`--life-file=${file}`, `--die-once=${died}`]);
+    const replies = await Promise.all([
+      workers.call('sync-one', read),
+      workers.call('sync-two', read),
+    ]);
+    expect(replies.map(said)).toEqual(['month of sync-one', 'month of sync-two']);
+    expect(lives(file).most).toBe(1);
+  }, 30_000);
+
+  it('stops a worker whose budget did not open in time, rather than leaving it', async () => {
+    const file = life();
+    const workers = pool({ openTimeoutMs: 200 }, [`--life-file=${file}`, '--ready-ms=60000']);
+    const reply = await workers.call('sync-one', read);
+    expect(said(reply)).toMatch(/could not be opened: .*timed out/i);
+    await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toContain('exit sync-one'), {
+      timeout: 10_000,
+    });
+  }, 30_000);
+
+  it('gives a budget much longer than a call to open', async () => {
+    const asked = vi.spyOn(Client.prototype, 'callTool');
+    try {
+      await opened(pool(), 'sync-one');
+      const probe = asked.mock.calls.find(([request]) => request.name === 'list_accounts')!;
+      expect(probe[1]?.timeout).toBeGreaterThanOrEqual(30 * 60_000);
+    } finally {
+      asked.mockRestore();
+    }
+  }, 30_000);
+
+  it('hides credentials in why a budget could not be opened', async () => {
+    const reply = await pool({ args: [RAW, '--probe-error=no answer at http://u:hunter2@h:1'] }).call(
+      'sync-one',
+      read,
+    );
+    expect(said(reply)).toMatch(/could not be opened: .*no answer at/);
+    expect(said(reply)).not.toContain('hunter2');
+  }, 30_000);
+
+  it('starts nothing once it was told to leave', async () => {
+    const file = life();
+    const workers = pool({ maxWorkers: 1 }, [`--life-file=${file}`, '--exit-ms=300']);
+    await opened(workers, 'sync-one');
+    const two = workers.call('sync-two', read);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await workers.stop();
+    expect(said(await two)).toMatch(/shutting down/);
+    expect(readFileSync(file, 'utf8')).toBe('start sync-one\nexit sync-one\n');
   }, 30_000);
 
   it('lets go of a worker that has had nothing to do', async () => {

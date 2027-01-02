@@ -53,6 +53,14 @@ if (pidFile !== undefined) appendFileSync(pidFile, `${process.pid}\n`);
 // Die on the first read only: the file is the memory the dead process does
 // not have, so a replacement started by the pool answers normally.
 const dieOnce = flag('die-once');
+// When this process starts and when it is gone, and how long it takes to go,
+// which is the real server signing out with its data directory still held.
+const lifeFile = flag('life-file');
+if (lifeFile !== undefined) {
+  appendFileSync(lifeFile, `start ${budget}\n`);
+  process.on('exit', () => appendFileSync(lifeFile, `exit ${budget}\n`));
+  process.stdin.on('end', () => setTimeout(() => process.exit(0), Number(flag('exit-ms') ?? '0')));
+}
 // A write that takes longer than the front end waits.
 const slowWrite = Number(flag('slow-write-ms') ?? '0');
 // Something on stderr with no newline behind it, for the flush on close.

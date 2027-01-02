@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { everyBudget } from '../every-budget.js';
 import {
   encryptionPasswordFor,
   encryptionPasswordsProblem,
@@ -139,4 +141,70 @@ describe('what a worker is started with', () => {
     process.env.ACTUAL_ENCRYPTION_PASSWORDS = JSON.stringify({ one: 'first' });
     expect(encryptionPasswordsProblem()).toBeUndefined();
   });
+});
+
+describe('a check of every budget', () => {
+  const names = ['ACTUAL_BUDGET_ID', 'ACTUAL_BUDGET_IDS', 'ACTUAL_DATA_DIR'].concat([
+    'ACTUAL_ENCRYPTION_PASSWORD',
+    'ACTUAL_ENCRYPTION_PASSWORDS',
+  ]);
+  const kept = names.map((name) => [name, process.env[name]] as const);
+  const clear = () => names.forEach((name) => delete process.env[name]);
+  const seen = async () => {
+    const runs: unknown[][] = [];
+    await everyBudget(async (id) => {
+      runs.push([id, ...names.map((name) => process.env[name])]);
+    });
+    return runs;
+  };
+
+  beforeEach(clear);
+  afterAll(() => {
+    clear();
+    for (const [name, value] of kept) if (value !== undefined) process.env[name] = value;
+  });
+
+  it('gives each one what its worker would have, and the list to none', async () => {
+    process.env.ACTUAL_BUDGET_IDS = 'two, three';
+    process.env.ACTUAL_DATA_DIR = '/data';
+    process.env.ACTUAL_ENCRYPTION_PASSWORDS = JSON.stringify({ two: 'second' });
+    const map = process.env.ACTUAL_ENCRYPTION_PASSWORDS;
+    expect(await seen()).toEqual([
+      ['two', 'two', undefined, path.join('/data', 'budgets', 'two'), 'second', map],
+      ['three', 'three', undefined, path.join('/data', 'budgets', 'three'), undefined, map],
+    ]);
+  });
+
+  it('keeps the single password for the budget it was set for', async () => {
+    process.env.ACTUAL_BUDGET_ID = 'one';
+    process.env.ACTUAL_BUDGET_IDS = 'two,one';
+    process.env.ACTUAL_ENCRYPTION_PASSWORD = 'only one';
+    expect((await seen()).map((run) => [run[0], run[4]])).toEqual([
+      ['one', 'only one'],
+      ['two', undefined],
+    ]);
+  });
+
+  it('changes nothing with one budget', async () => {
+    process.env.ACTUAL_BUDGET_ID = 'one';
+    process.env.ACTUAL_DATA_DIR = '/data';
+    expect(await seen()).toEqual([[undefined, 'one', undefined, '/data', undefined, undefined]]);
+  });
+});
+
+it('hands down what the proxy and the certificates need', () => {
+  const names = ['NODE_USE_ENV_PROXY', 'NODE_TLS_REJECT_UNAUTHORIZED'];
+  const kept = names.map((name) => process.env[name]);
+  try {
+    for (const name of names) process.env[name] = '1';
+    expect(workerEnvironment({ budgetId: 'one', dataDir: '/d' })).toMatchObject({
+      NODE_USE_ENV_PROXY: '1',
+      NODE_TLS_REJECT_UNAUTHORIZED: '1',
+    });
+  } finally {
+    names.forEach((name, i) => {
+      if (kept[i] === undefined) delete process.env[name];
+      else process.env[name] = kept[i];
+    });
+  }
 });

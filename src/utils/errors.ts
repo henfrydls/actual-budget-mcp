@@ -55,7 +55,7 @@ export function contentionNote(): string {
   // cache, so it gets its own wording rather than the one about sharing.
   if (inUse !== configured) {
     const neighbour = readDataDirLock(configured);
-    if (neighbour && neighbour.pid !== process.pid) {
+    if (neighbour) {
       return (
         ` Another actual-budget-mcp server (pid ${neighbour.pid}, started ${neighbour.startedAt}) ` +
         `is running against the same budget from ${configured}; this one stepped aside to ` +

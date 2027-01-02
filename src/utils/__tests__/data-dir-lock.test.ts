@@ -1,5 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  statSync,
+  utimesSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -170,5 +178,77 @@ describe('ensureDataDirExists', () => {
     writeFileSync(file, 'x');
 
     expect(() => ensureDataDirExists(join(file, 'nested'))).not.toThrow();
+  });
+});
+
+describe('a lock written in another container', () => {
+  let dir = '';
+  const file = () => join(dir, LOCK_FILE);
+  const theirs = (over: Record<string, unknown> = {}) =>
+    writeFileSync(
+      file(),
+      JSON.stringify({
+        // Both are pid 1 in theirs. Here, ours.
+        pid: process.pid,
+        startedAt: '2026-01-01T00:00:00.000Z',
+        version: '0.15.0',
+        instance: 'another',
+        place: 'another-container pid:[1]',
+        ...over,
+      }),
+    );
+  const age = (seconds: number) => {
+    const then = new Date(Date.now() - seconds * 1000);
+    utimesSync(file(), then, then);
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'lock-test-'));
+  });
+  afterEach(() => {
+    releaseDataDirLock(dir);
+    vi.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('is respected although it has our pid', () => {
+    theirs();
+    expect(acquireDataDirLock(dir, '0.15.0').acquired).toBe(false);
+    releaseDataDirLock(dir);
+    expect(readDataDirLock(dir)?.instance).toBe('another');
+  });
+
+  it('is respected although no process here has its pid', () => {
+    theirs({ pid: 2 ** 30 });
+    expect(acquireDataDirLock(dir, '0.15.0').acquired).toBe(false);
+  });
+
+  it('is taken over when nobody has touched it for a while', () => {
+    theirs();
+    age(120);
+    expect(acquireDataDirLock(dir, '0.15.0').acquired).toBe(true);
+    expect(readDataDirLock(dir)?.instance).not.toBe('another');
+  });
+
+  it('with our pid and our place is from before, and is taken over at once', () => {
+    acquireDataDirLock(dir, '0.15.0');
+    const { place } = JSON.parse(readFileSync(file(), 'utf8')) as { place: string };
+    releaseDataDirLock(dir);
+    theirs({ place });
+    expect(acquireDataDirLock(dir, '0.15.0').acquired).toBe(true);
+  });
+
+  it('is kept fresh by whoever holds it, until it is let go', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    acquireDataDirLock(dir, '0.15.0');
+    age(120);
+    vi.advanceTimersByTime(20_000);
+    expect(Date.now() - statSync(file()).mtimeMs).toBeLessThan(10_000);
+    // Not one that somebody else took meanwhile.
+    theirs();
+    age(120);
+    vi.advanceTimersByTime(20_000);
+    expect(Date.now() - statSync(file()).mtimeMs).toBeGreaterThan(100_000);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

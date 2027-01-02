@@ -69,7 +69,7 @@ process.stdin.on('data', (chunk) => {
 
     if (request.method === 'tools/call') {
       // The probe has to succeed, or the pool never calls anything.
-      if (request.params?.name === 'list_accounts') {
+      if (request.params?.name === 'list_accounts' && flag('probe-error') === undefined) {
         send({
           jsonrpc: '2.0',
           id: request.id,
@@ -77,7 +77,7 @@ process.stdin.on('data', (chunk) => {
         });
         continue;
       }
-      send({ jsonrpc: '2.0', id: request.id, error: { code: -32603, message: errorMessage } });
+      send({ jsonrpc: '2.0', id: request.id, error: { code: -32603, message: flag('probe-error') ?? errorMessage } });
       continue;
     }
 
