@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { findUnsettledReads } from './unsettled-reads.js';
+
+// It parses the whole source, which takes over five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * Apply the detector to the tests that touch the real engine.

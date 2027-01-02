@@ -68,7 +68,7 @@ export async function deleteCategoryGroupGuarded(
   const counts = [];
   for (const { id } of inGroup) counts.push([id, (await countWithCategory(id)).total]);
   const confirmation = requireConfirmation({
-    losing: { key: `category group ${groupId}`, facts: { counts: counts.sort(), transferId } },
+    losing: { key: `category group ${groupId}`, facts: counts.sort(), choice: transferId },
     subject: `Category group: ${groupName}`,
     losses:
       inGroup.length === 0

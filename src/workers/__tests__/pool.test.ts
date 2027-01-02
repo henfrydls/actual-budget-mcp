@@ -145,8 +145,8 @@ describe('the worker pool', () => {
   }, 30_000);
 
   it('does not drop a worker that is in the middle of a call', async () => {
-    const workers = pool({ maxWorkers: 1, readyMs: 2_000 }, ['--slow-call-ms=300']);
-    await workers.call('sync-one', { name: 'get_budget_month', readOnly: true });
+    const workers = pool({ maxWorkers: 1, readyMs: 10_000 }, ['--slow-call-ms=300']);
+    await opened(workers, 'sync-one');
 
     // One worker allowed, one call in flight on it, and another budget
     // asking: the call in flight wins, and the one asking waits and is told.

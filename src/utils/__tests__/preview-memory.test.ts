@@ -44,8 +44,8 @@ describe('a confirmation against the preview that was shown', () => {
   });
 
   it('keeps the newest 200', () => {
-    for (let i = 0; i <= 200; i++) rememberPreview(`k${i}`, 0);
-    expect(previewChanged('k0', 1)).toBe(false);
-    expect(previewChanged('k1', 1)).toBe(true);
+    for (let i = 0; i <= 200; i++) rememberPreview(`k${i}`, { facts: 0 });
+    expect(previewChanged('k0', { facts: 1 }).facts).toBe(false);
+    expect(previewChanged('k1', { facts: 1 }).facts).toBe(true);
   });
 });

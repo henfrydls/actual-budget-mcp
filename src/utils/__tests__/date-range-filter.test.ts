@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { findTwoBoundRanges } from './range-filter-scan.js';
+
+// It parses the whole source, which takes over five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * A range written as one object keeps only its first bound.
