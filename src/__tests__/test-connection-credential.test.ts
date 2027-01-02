@@ -9,7 +9,7 @@ import { join } from 'node:path';
  * It had a sign-in of its own that only knew the password, so with a session
  * token or an API key it tested something the server never does.
  */
-vi.mock('dotenv/config', () => ({}));
+vi.mock('dotenv', () => ({ config: () => ({}) }));
 vi.mock('../utils/http-timeout.js', () => ({}));
 vi.mock('@actual-app/api', () => ({
   default: {},
