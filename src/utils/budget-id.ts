@@ -104,11 +104,12 @@ export function withBudgetId<T extends McpServerLike>(
 
       const target = wanted === '' ? (openBudgetId() ?? configuredBudgetIds()[0]) : wanted;
       void handler;
-      void rest;
+      const context = rest[rest.length - 1] as { mcpReq?: { signal?: AbortSignal } } | undefined;
       return pool.call(target as string, {
         name,
         arguments: forTheTool as Record<string, unknown>,
         readOnly,
+        signal: context?.mcpReq?.signal,
       });
     };
 

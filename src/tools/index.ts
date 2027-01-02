@@ -61,6 +61,7 @@ import { registerDeleteRule } from './write/delete-rule.js';
 import { registerSaveSchedule } from './write/save-schedule.js';
 import { withReadSync } from '../utils/read-sync.js';
 import { withWriteNotice } from '../utils/write-notice.js';
+import { withFreshWrites } from '../utils/fresh-writes.js';
 import { withCurrentCurrency } from '../utils/currency.js';
 import { withToolset } from '../utils/toolset.js';
 
@@ -142,7 +143,7 @@ export function registerAllTools(
   // end holds no budget here: it checks the arguments, counts the call and
   // hands it to the worker that does.
   const engineSide = (server: Registrar): Registrar =>
-    servesManyBudgets() ? server : withWriteNotice(withReadSync(withCurrentCurrency(server)));
+    servesManyBudgets() ? server : withFreshWrites(withWriteNotice(withReadSync(withCurrentCurrency(server))));
   const server = withToolset(
     withBudgetId(withRecord(withInFlight(engineSide(sdkRegistrar(rawServer))))),
   );

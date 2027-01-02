@@ -5,6 +5,11 @@ vi.mock('@actual-app/api', () => ({
   getCategoryGroups: vi.fn(),
   getCategories: vi.fn(),
   deleteCategoryGroup: vi.fn(),
+  runQuery: vi.fn().mockResolvedValue({ data: [] }),
+  q: () => {
+    const query = { filter: () => query, select: () => query, options: () => query };
+    return query;
+  },
   sync: vi.fn().mockResolvedValue(undefined),
   utils: {
     amountToInteger: (a: number) => Math.round(a * 100),
@@ -17,10 +22,13 @@ vi.mock('../../connection.js', () => ({
 }));
 
 import * as api from '@actual-app/api';
+import { resetPreviews } from '../../utils/preview-memory.js';
 import { deleteCategoryGroupGuarded } from '../write/delete-category-group.js';
 
 describe('deleteCategoryGroupGuarded', () => {
   beforeEach(() => {
+    resetPreviews();
+    vi.mocked(api.runQuery).mockReset().mockResolvedValue({ data: [] } as never);
     vi.mocked(api.getCategoryGroups).mockReset().mockResolvedValue([
       {
         id: 'g1',
@@ -30,12 +38,20 @@ describe('deleteCategoryGroupGuarded', () => {
           { id: 'c2', name: 'Internet' },
         ],
       },
-      { id: 'g2', name: 'Other', categories: [{ id: 'c9', name: 'Misc' }] },
+      {
+        id: 'g2',
+        name: 'Other',
+        categories: [
+          { id: 'c9', name: 'Misc' },
+          { id: 'c8', name: 'Gifts' },
+        ],
+      },
     ] as never);
     vi.mocked(api.getCategories).mockReset().mockResolvedValue([
       { id: 'c1', name: 'Rent', group_id: 'g1' },
       { id: 'c2', name: 'Internet', group_id: 'g1' },
       { id: 'c9', name: 'Misc', group_id: 'g2' },
+      { id: 'c8', name: 'Gifts', group_id: 'g2' },
     ] as never);
     vi.mocked(api.deleteCategoryGroup).mockReset().mockResolvedValue(undefined as never);
   });
@@ -65,6 +81,25 @@ describe('deleteCategoryGroupGuarded', () => {
 
     expect(result.deleted).toBe(true);
     expect(api.deleteCategoryGroup).toHaveBeenCalledWith('g1', 'c9');
+  });
+
+  it.each([
+    ['another destination', 'Gifts', [], 'This is not what was last shown'],
+    ['transactions that arrived', 'Misc', [{ id: 't1', is_child: false }], 'The budget changed'],
+  ])('shows it again after %s, and says that is why', async (_, to, data, why) => {
+    await deleteCategoryGroupGuarded({ group: 'Fixed Costs', transfer_to: 'Misc' });
+    vi.mocked(api.runQuery).mockResolvedValue({ data } as never);
+
+    const second = await deleteCategoryGroupGuarded({
+      group: 'Fixed Costs',
+      transfer_to: to,
+      confirm: true,
+      confirm_name: 'Fixed Costs',
+    });
+
+    expect(second.deleted).toBe(false);
+    expect(second.lines[0]).toContain(why);
+    expect(second.lines.filter((line) => /last shown/.test(line))).toHaveLength(1);
   });
 
   it('refuses a mismatched name and deletes nothing', async () => {

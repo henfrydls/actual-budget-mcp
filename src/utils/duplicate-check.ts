@@ -1,7 +1,7 @@
 import * as api from '@actual-app/api';
 import { transactionsQuery, dateBetween } from './transaction-query.js';
 import { formatMoney } from './money.js';
-import { syncNow } from './sync-clock.js';
+import { currentSyncScope, syncNow, type SyncOutcome } from './sync-clock.js';
 import { withoutCredentials } from './redact.js';
 
 /**
@@ -53,8 +53,9 @@ export interface ExistingTransaction {
 /**
  * Pull what other processes have written, then read.
  *
- * Every other `api.sync()` in this server runs *after* a write, to push. This
- * one runs before a read, to pull, and it is the difference between a check
+ * A tool called through the server has pulled by now, in `fresh-writes.ts`, and
+ * this only says how that went. It pulls for a caller that came another way.
+ * Either way a pull before the read is the difference between a check
  * that works and one that only looks like it does: #88 is about two agents
  * against one budget, and neither sees the other's rows until it syncs. Without
  * this the lookup would interrogate a local copy that, by construction, cannot
@@ -76,6 +77,9 @@ export interface ExistingTransaction {
  * give it more callers than `create_transaction`.
  */
 export async function pullBeforeReading(what: string): Promise<void> {
+  // The call already did, before it started. See `fresh-writes.ts`.
+  const pulled = currentSyncScope()?.pulled;
+  if (pulled) return warnIfStale(what, pulled);
   // `syncNow` answers rather than throwing (#162), so this reads the answer.
   // What it does with it has not changed: warn and carry on. The check this
   // guards still sees everything this process wrote, and the write's own
@@ -85,7 +89,10 @@ export async function pullBeforeReading(what: string): Promise<void> {
   // refused by the check that follows came back saying the write "did not
   // reach the Actual server" and not to repeat the call, when there had been
   // no write at all.
-  const outcome = await syncNow({ pulling: true });
+  warnIfStale(what, await syncNow({ pulling: true }));
+}
+
+function warnIfStale(what: string, outcome: SyncOutcome): void {
   if (outcome.ok) return;
   // stderr: stdout carries JSON-RPC.
   console.error(

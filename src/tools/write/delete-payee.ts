@@ -53,6 +53,10 @@ export async function deletePayeeGuarded(
   ).filter((s) => s.payee === payeeId);
 
   const confirmation = requireConfirmation({
+    losing: {
+      key: `payee ${payeeId}`,
+      facts: { affected, schedules: schedules.map((s) => s.id).sort() },
+    },
     subject: `Payee: ${payeeName}`,
     losses: [
       `  Transactions referencing it: ${affected} (they keep their amounts but lose the payee)`,

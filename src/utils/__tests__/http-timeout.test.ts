@@ -176,6 +176,26 @@ describe('a hung server does not hold a request for five minutes (#99)', () => {
     expect(body.byteLength).toBe(600_000);
   }, 20_000);
 
+  it('cuts off a body that stops half way', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200);
+      res.write('half');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as import('node:net').AddressInfo).port;
+    cleanups.push(
+      () =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+          server.closeAllConnections();
+        }),
+    );
+    cleanups.push(installHttpTimeout(300));
+
+    const response = await fetch(`http://127.0.0.1:${port}/sync/sync`);
+    await expect(response.text()).rejects.toThrow();
+  }, 5_000);
+
   it('puts the original fetch back', async () => {
     // This module installs itself on import, so "the original" depends on
     // whether anything has taken that one off yet: run first, this test used

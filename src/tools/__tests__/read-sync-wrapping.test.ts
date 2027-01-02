@@ -83,16 +83,15 @@ describe('which tools sync before running', () => {
     expect(sync, 'a read should have pulled first').toHaveBeenCalled();
   });
 
-  it('does not sync before a write tool', async () => {
-    // Writes already pull where it matters, before the checks that decide
-    // whether to write. A second round trip would buy the same answer twice.
+  it('syncs once before a write tool', async () => {
+    // In `fresh-writes.ts`, and the check inside the tool does not pull again.
     const tools = registerAndCollect();
     const write = tools.find((t) => t.name === 'create_transaction');
 
     expect(write, 'create_transaction is not registered').toBeDefined();
     await write!.handler({}).catch(() => undefined);
 
-    expect(sync, 'a write should not pay for a second pull').not.toHaveBeenCalled();
+    expect(sync).toHaveBeenCalledTimes(1);
   });
 
 });

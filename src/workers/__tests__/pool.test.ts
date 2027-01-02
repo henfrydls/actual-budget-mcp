@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
+import { WAITED_META } from '../../utils/fresh-writes.js';
 import { WorkerPool } from '../pool.js';
 
 const STUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'stub-worker.mjs');
@@ -144,8 +145,8 @@ describe('the worker pool', () => {
   }, 30_000);
 
   it('does not drop a worker that is in the middle of a call', async () => {
-    const workers = pool({ maxWorkers: 1, readyMs: 2_000 }, ['--slow-call-ms=300']);
-    await workers.call('sync-one', { name: 'get_budget_month', readOnly: true });
+    const workers = pool({ maxWorkers: 1, readyMs: 10_000 }, ['--slow-call-ms=300']);
+    await opened(workers, 'sync-one');
 
     // One worker allowed, one call in flight on it, and another budget
     // asking: the call in flight wins, and the one asking waits and is told.
@@ -165,6 +166,28 @@ describe('the worker pool', () => {
     expect(reply.isError).toBe(true);
     expect(said(reply)).toContain('Check the budget before repeating it');
     expect(said(reply)).toContain('duplicate');
+  }, 30_000);
+
+  it('does not send a write the client has already cancelled', async () => {
+    const workers = pool();
+    await opened(workers, 'sync-one');
+    const signal = AbortSignal.abort();
+
+    const reply = await workers.call('sync-one', { name: 'echo_env', readOnly: false, signal });
+
+    expect(said(reply)).toContain('cancelled before it started');
+  }, 30_000);
+
+  it('tells the worker how long a write had already waited', async () => {
+    const sent = vi.spyOn(Client.prototype, 'callTool');
+    try {
+      await pool().call('sync-one', { name: 'echo_env', readOnly: false });
+      const write = sent.mock.calls.map(([params]) => params).find((p) => p.name === 'echo_env');
+      // The worker had to start first, which takes longer than this.
+      expect(write?._meta?.[WAITED_META]).toBeGreaterThan(20);
+    } finally {
+      sent.mockRestore();
+    }
   }, 30_000);
 
   it('sends a write once, and not again, when the worker dies holding it', async () => {

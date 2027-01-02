@@ -36,6 +36,14 @@ const STAYED_HERE =
   'works will send it. Do not repeat the call to make it arrive, which would write it ' +
   'twice.';
 
+const STILL_GOING =
+  'This is in the copy of the budget on this machine, and it is still being sent to the ' +
+  'Actual server, which had not answered yet. Do not repeat the call, which would write it twice.';
+
+const NOT_CHECKED =
+  'The changes made elsewhere could not be read from the Actual server before this, so ' +
+  'something added there in the meantime may be here twice.';
+
 /**
  * Why the session was not renewed, in the words of the case that happened.
  *
@@ -87,6 +95,7 @@ function whyNotSignedIn(scope: SyncScope, now: number): string | undefined {
 }
 
 export function syncFailureNotice(scope: SyncScope, now = Date.now()): string | undefined {
+  if (scope.unfinished === true) return STILL_GOING;
   if (scope.failure !== undefined) {
     // The specific reason instead of the general one, not beside it: a
     // message that says the password was refused and then that the sign-in
@@ -115,7 +124,7 @@ export function syncFailureNotice(scope: SyncScope, now = Date.now()): string | 
     );
   }
 
-  return undefined;
+  return scope.pushed === true && scope.pulled?.ok === false ? NOT_CHECKED : undefined;
 }
 
 /**

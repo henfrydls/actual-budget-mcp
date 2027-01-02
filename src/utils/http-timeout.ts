@@ -89,6 +89,36 @@ export function resolveTimeoutMs(raw: string | undefined): number {
 
 type FetchFn = typeof globalThis.fetch;
 
+/** The same response, aborted when its body sends nothing for `timeoutMs`. */
+function withIdleLimit(
+  response: Response,
+  controller: AbortController,
+  timeoutMs: number,
+): Response {
+  if (!(response instanceof Response) || response.body === null) return response;
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(stream) {
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const { done, value } = await reader.read();
+        if (done) stream.close();
+        else stream.enqueue(value);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  const limited = new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+  Object.defineProperty(limited, 'url', { value: response.url });
+  return limited;
+}
+
 let installed: { original: FetchFn } | undefined;
 
 /**
@@ -127,15 +157,18 @@ export function installHttpTimeout(timeoutMs: number): () => void {
     // the network.
     //
     // `fetch` resolves when the headers arrive, so clearing the timer there
-    // leaves the body to stream at its own pace. Node still cuts an idle body
-    // off on its own.
+    // leaves the body to stream at its own pace. What the body gets is a limit
+    // on silence: measured, one that stopped half way held a call for 304 s,
+    // which is when Node gives up, and every other call waited behind it.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
     try {
-      return await original(input, { ...init, signal: controller.signal });
+      response = await original(input, { ...init, signal: controller.signal });
     } finally {
       clearTimeout(timer);
     }
+    return withIdleLimit(response, controller, timeoutMs);
   }) as FetchFn;
 
   return () => {

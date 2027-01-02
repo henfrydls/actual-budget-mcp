@@ -376,6 +376,28 @@ Each client needs its own `ACTUAL_DATA_DIR`. Two processes sharing one local
 copy will corrupt it, and a long-lived server makes that easier to do by
 accident, because it is there all day for a second client to point at.
 
+<a id="how-writes-stay-current"></a>
+**Writes start from a fresh copy too.** Every write pulls first, one at a time, so
+adding 50 to a budget adds it to the figure you just set in the app and not to an
+older one.
+
+- If the server cannot be reached, a tool that only **adds** something (a
+  transaction, a transfer, an account, a category, a payee, a rule) goes ahead on
+  the local copy and says so. One that **changes or deletes** what is there is
+  refused, with nothing done. `repair_sync` always runs.
+- It waits up to **15 seconds** for the pull and up to **20** for the push. A
+  change whose push had no answer by then is in the local copy and still being
+  sent, and the reply says not to repeat it.
+- A write that could not start within **35 seconds** of being asked for does not
+  start later, and neither does one the client cancelled.
+- Every delete and payee merge remembers for half an hour what its preview showed.
+  If that changed by the time it is confirmed, it shows the preview again.
+
+This costs one more round trip per write, or one per batch with
+`create_transactions`. On the same machine that is a few milliseconds. With 40 ms
+added to each request, a budget change went from 52 to 104 ms. Writes sent at the
+same time share the pull.
+
 ## Running it over HTTP
 
 By default this server speaks stdio: the client starts it, talks to it over
@@ -725,41 +747,25 @@ Two identical coffees on one card on one day are a real thing, so the flag
 exists and one extra call is the whole cost. This is a change from 0.9.x, where
 the second call created a second row without saying anything.
 
-The check syncs first, so it sees what another client wrote and not only what
-this one did. That is the case it is for: two agents against one budget, neither
+The check runs on a copy that was just synced, so it sees what another client
+wrote and not only what this one did. That is the case it is for: two agents against one budget, neither
 able to see the other. `reconcile_currency_residual` takes the same flag, for
-the same reason, and syncs before reading the balance it computes from.
+the same reason.
 
 **It is not returned as an error.** Nothing failed: the tool is asking, and an
 agent that reads `isError` treats being asked as being refused and retries,
 which is what duplicates. The previews of the delete tools follow the same
 rule.
 
-**What it costs.** One extra round trip per `create_transaction`, whether or not
-a duplicate is found. Against a server on the same machine that is not
-measurable. Against a remote server it roughly doubles the time per write:
-measured at 80 ms of round-trip latency, 87 ms becomes 171 ms for a single
-create, and 22 creates in a row go from 1.9 s to 3.8 s. Passing
-`allow_duplicate: true` skips the sync as well as the check, so a bulk import
-that has already been deduplicated elsewhere pays nothing.
-
-**Offline and hung servers.** If the sync fails the check still runs against the
-local copy and the write is not blocked, so an offline session keeps working
-with a weaker check rather than no writes. It says so on stderr, with the
-reason, so a weakened check is never silent.
-
-A server that accepts the connection and then never answers used to be the slow
-case: the Actual library sets no timeout of its own, so the call fell back to
-Node's own five-minute header timeout, and there are two places that can happen,
-before the write and after it. `ACTUAL_HTTP_TIMEOUT_MS`, below, now ends those
-waits at 60 seconds by default (#99).
+The sync is the one every write does, and
+[what happens without the server](#how-writes-stay-current) is the same too.
 
 What it does not catch:
 
 - A rule that rewrites the **amount or the date** of the row as it is stored,
   since the stored row then no longer matches what was asked. Renaming rules,
   the common kind, make no difference to it.
-- A transaction that arrives **between the check and the write**. The sync
+- A transaction that arrives **between the check and the write**. The sync before it
   narrows that window; it does not close it. This looks before it writes, which
   is not the same as doing both at once.
 - An opening balance from `create_account`, which has no check.
@@ -873,10 +879,6 @@ the purchase, recorded a second time, in a category that calls it drift.
 It also refuses a date that does not exist, such as `2026-09-31` or
 `2026-02-30`, rather than calling it a future one. So does every other tool that
 takes a date, and `create_rule` and `update_rule` refuse to make a rule set one.
-
-It also syncs three times on the happy path: once before reading the balance,
-once inside the create it delegates to, and once to push. Two of those are
-consecutive pulls, so a remote server pays a redundant round trip.
 
 ### Read-only mode
 
@@ -1387,7 +1389,7 @@ What it reaches, read off the SDK rather than assumed:
 
 If you installed the `.mcpb` extension, the same setting is in its configuration as *Server reply timeout (ms)*.
 
-One case it does not cover, deliberately: a server that sends its headers and then stops sending the body. The deadline has already been met by then, so what ends that request is Node's own five-minute body timeout. Covering it would mean putting a deadline on the transfer itself, which is what cut off healthy downloads before this was fixed.
+The same limit applies between one part of the reply and the next. A server that stops half way is cut off after this long with nothing received, and one that is only slow is not.
 
 </details>
 
