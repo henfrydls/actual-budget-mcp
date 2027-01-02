@@ -28,6 +28,8 @@ function savedRow(overrides: Partial<SavedRow> = {}): SavedRow {
     categoryName: null,
     isParent: false,
     transferId: null,
+    schedule: null,
+    scheduleName: null,
     ...overrides,
   };
 }

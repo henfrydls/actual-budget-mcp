@@ -7,6 +7,7 @@ import { keepsNoCategory } from './kept-category.js';
 import { clearedRefusal } from './kept-cleared.js';
 import { formatMoney } from './money.js';
 import { findPayeeIn, resolveCategoryId } from './resolvers.js';
+import { linkRefusal, linkedTo, resolveSchedule, scheduleLabel } from './schedule-link.js';
 import { syncNow } from './sync-clock.js';
 import { updatePreservingChildAmount } from './transactions.js';
 import { findSavedRowsByMarker, type SavedRow } from './write-marker.js';
@@ -21,6 +22,7 @@ export interface UpdateManyInput {
   category?: string | null;
   notes?: string;
   cleared?: boolean;
+  schedule?: string | null;
   confirm?: boolean;
 }
 
@@ -34,7 +36,7 @@ export interface UpdateManyOutcome {
 interface Change {
   label: string;
   /** What goes to Actual. Absent while the payee it names does not exist yet. */
-  key: 'payee' | 'category' | 'notes' | 'cleared';
+  key: 'payee' | 'category' | 'notes' | 'cleared' | 'schedule';
   value: unknown;
   to: string;
   current: (row: SavedRow) => string;
@@ -114,6 +116,18 @@ async function readChanges(input: UpdateManyInput): Promise<Change[]> {
     });
   }
 
+  if (input.schedule !== undefined) {
+    const target = input.schedule === null ? null : await resolveSchedule(input.schedule);
+    changes.push({
+      label: 'Schedule',
+      key: 'schedule',
+      value: target?.id ?? null,
+      to: target ? scheduleLabel(target) : 'none',
+      current: (row) => linkedTo(row) ?? 'none',
+      has: (row) => row.schedule === (target?.id ?? null),
+    });
+  }
+
   if (changes.length === 0) {
     throw new Error('No fields to update. Provide at least one field to change.');
   }
@@ -124,6 +138,7 @@ async function readChanges(input: UpdateManyInput): Promise<Change[]> {
 function refusal(
   row: SavedRow,
   input: UpdateManyInput,
+  schedule: string | null | undefined,
   accounts: Awaited<ReturnType<typeof api.getAccounts>>,
 ): string | null {
   const newPayee = input.payee !== undefined;
@@ -142,6 +157,10 @@ function refusal(
   }
   if (input.cleared !== undefined) {
     const why = clearedRefusal(row, input.cleared);
+    if (why !== null) return why;
+  }
+  if (schedule !== undefined) {
+    const why = linkRefusal(row, schedule);
     if (why !== null) return why;
   }
   if (input.category !== undefined) {
@@ -179,6 +198,11 @@ function preview(rows: SavedRow[], pending: SavedRow[], changes: Change[]): stri
   const already = rows.length - pending.length;
   const reconciled = pending.filter((row) => row.reconciled).length;
   const creates = changes.find((c) => c.key === 'payee' && c.value === undefined);
+  const link = changes.find((c) => c.key === 'schedule');
+  const listed = new Set(rows.map((row) => row.id));
+  const otherSides = link
+    ? pending.filter((row) => !link.has(row) && row.transferId && !listed.has(row.transferId))
+    : [];
   return [
     `Nothing was updated yet. This would change ${count(pending.length)}` +
       (already > 0 ? `; ${already} already ${already === 1 ? 'has' : 'have'} these values:` : ':'),
@@ -188,6 +212,13 @@ function preview(rows: SavedRow[], pending: SavedRow[], changes: Change[]): stri
     ...(creates ? [`There is no payee called "${creates.to}", so it would be created.`, ''] : []),
     ...(reconciled > 0
       ? [`${reconciled} of the ones that would change ${reconciled === 1 ? 'is' : 'are'} reconciled.`, '']
+      : []),
+    ...(otherSides.length > 0
+      ? [
+          `${otherSides.length} of them ${otherSides.length === 1 ? 'is a transfer, and its other side gets' : 'are transfers, and their other sides get'} ` +
+            'the same schedule.',
+          '',
+        ]
       : []),
     'To apply it, call again with the same arguments and confirm: true. To leave a ' +
       'transaction out, take its id off the list.',
@@ -221,9 +252,10 @@ export async function updateManyTransactions(input: UpdateManyInput): Promise<Up
     throw new Error('The transactions could not be read just now, so nothing was updated.');
   }
   const accounts = await api.getAccounts();
+  const schedule = changes.find((c) => c.key === 'schedule')?.value as string | null | undefined;
   const problems = ids.flatMap((id) => {
     const row = saved.get(id);
-    const why = row ? refusal(row, input, accounts) : 'does not exist in this budget';
+    const why = row ? refusal(row, input, schedule, accounts) : 'does not exist in this budget';
     return why === null ? [] : [`  ${id} ${why}.`];
   });
   if (problems.length > 0) {

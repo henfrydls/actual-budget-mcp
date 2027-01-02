@@ -113,7 +113,7 @@ export async function corroborateAbsence(
  * date, the payee, the notes and the cleared flag of a transaction while it is
  * being added.
  *
- * The three `x.name` entries are joins AQL resolves inside the same query, so
+ * The `x.name` entries are joins AQL resolves inside the same query, so
  * reading the row back with its payee, account and category in words costs one
  * query rather than one lookup per id.
  */
@@ -145,6 +145,9 @@ export interface SavedRow {
   parentId: string | null;
   /** The row on the other side, set only when this really is a transfer. */
   transferId: string | null;
+  /** The schedule it is linked to, and its name when it has one. */
+  schedule: string | null;
+  scheduleName: string | null;
 }
 
 /**
@@ -152,7 +155,7 @@ export interface SavedRow {
  *
  * Separate from `findByMarker` on purpose. That one is the probe that decides
  * whether a failed write may be retried, and the safest question it can ask is
- * the narrowest one; this asks for four tables at once so a reply can be
+ * the narrowest one; this asks for five tables at once so a reply can be
  * written without going back for names. Keeping them apart means a join cannot
  * turn "the row is there" into "I could not tell".
  */
@@ -180,6 +183,8 @@ async function readSavedRows(
           'is_parent',
           'parent_id',
           'transfer_id',
+          'schedule',
+          'schedule.name',
         ]),
     );
     const data = (result as { data?: Array<Record<string, unknown>> } | undefined)?.data;
@@ -208,6 +213,8 @@ async function readSavedRows(
         isParent: row.is_parent === true,
         parentId: text('parent_id'),
         transferId: text('transfer_id'),
+        schedule: text('schedule'),
+        scheduleName: text('schedule.name'),
       };
     });
   } catch {
