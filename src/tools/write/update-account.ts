@@ -4,6 +4,8 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
+import { requireName } from '../../utils/names.js';
+import { requireFreeAccountName } from '../../utils/account-name.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
 /**
@@ -64,12 +66,7 @@ export function registerUpdateAccount(server: Registrar): void {
       try {
         await ensureConnection();
 
-        const newName = name.trim();
-        if (newName.length === 0) {
-          // The engine takes this and leaves the account with no name, which
-          // nothing else in the app or here can then refer to.
-          throw new Error('A new name is required. An empty name would leave the account unnamed.');
-        }
+        const newName = requireName(name, 'account', 'Nothing was changed.');
 
         const accountId = await resolveAccountId(account);
         const accounts = await api.getAccounts();
@@ -90,18 +87,7 @@ export function registerUpdateAccount(server: Registrar): void {
           };
         }
 
-        // Actual allows two accounts to share a name, and then neither can be
-        // resolved by it: every later call naming it is ambiguous or picks the
-        // wrong one. Measured, creating a second "Ahorro" was accepted.
-        const clash = accounts.find(
-          (a) => a.id !== accountId && a.name.toLowerCase() === newName.toLowerCase(),
-        );
-        if (clash) {
-          throw new Error(
-            `Another account is already called "${clash.name}". Two accounts sharing a name ` +
-              `cannot be told apart by name afterwards, so nothing was changed.`,
-          );
-        }
+        requireFreeAccountName(accounts, newName, accountId);
 
         // Built here rather than passed through: an unrecognised field reaches
         // SQLite as `no such column`.

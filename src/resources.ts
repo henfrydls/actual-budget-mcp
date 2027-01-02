@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { sdkRegistrar, type Registrar } from './utils/registrar.js';
 import * as api from '@actual-app/api';
+import { FULL_BALANCE_CUTOFF } from './utils/account-balance.js';
+import { listPayees } from './utils/account-payee.js';
 import { ensureConnection } from './connection.js';
 import {
   countHidden,
@@ -69,7 +71,7 @@ export function registerAllResources(rawServer: McpServer | Registrar): void {
         const lines: string[] = ['Accounts:'];
         for (const a of accounts) {
           if (a.closed) continue;
-          const balance = await api.getAccountBalance(a.id);
+          const balance = await api.getAccountBalance(a.id, FULL_BALANCE_CUTOFF);
           const type = a.offbudget ? 'off-budget' : 'on-budget';
           lines.push(`  ${a.name} (${a.id}) [${type}]: ${formatMoney(balance)}`);
         }
@@ -159,15 +161,9 @@ export function registerAllResources(rawServer: McpServer | Registrar): void {
     async () =>
       described(async () => {
         await ensureConnection();
-        const payees = await api.getPayees();
-        const regular = payees
-          .filter((p) => !p.name.startsWith('Transfer:') && p.name !== '')
-          .sort((a, b) => a.name.localeCompare(b.name));
+        const { ordinary, accounts } = await listPayees();
 
-        const lines: string[] = [`Payees (${regular.length}):`];
-        for (const p of regular) {
-          lines.push(`  ${p.name} (${p.id})`);
-        }
+        const lines: string[] = [`Payees (${ordinary.length}):`, ...ordinary, ...accounts];
 
         return {
           contents: [

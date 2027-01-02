@@ -161,8 +161,9 @@ export function registerReconcileAccount(server: Registrar): void {
           if (report.unclearedCount > 0 || report.afterCutoffCount > 0) {
             lines.push('', 'Worth knowing anyway:');
             if (report.unclearedCount > 0) {
+              const one = report.unclearedCount === 1;
               lines.push(
-                `  ${report.unclearedCount} row${report.unclearedCount === 1 ? '' : 's'} in this window ${report.unclearedCount === 1 ? 'is' : 'are'} not marked cleared, and the balance above counts ${report.unclearedCount === 1 ? 'it' : 'them'}.`,
+                `  ${report.unclearedCount} row${one ? '' : 's'} in this window ${one ? 'is' : 'are'} not marked cleared, and the balance above ${countsAll ? 'counts' : 'does not count'} ${one ? 'it' : 'them'}.`,
               );
             }
             if (report.afterCutoffCount > 0) {

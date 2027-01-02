@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { servesManyBudgets } from './budgets.js';
 
 /** What a tool answers. */
 export interface ToolReply {
@@ -71,12 +72,23 @@ export function sdkRegistrar(server: McpServer | Registrar): Registrar {
  *
  * `additionalProperties: false` is the line that tells a model not to invent
  * an argument. zod 3 emitted it by default and zod 4 does not, so it is said
- * on purpose. It is only said: an unknown argument is still stripped and the
- * call goes through, where `.strict()` would refuse it.
+ * on purpose. With one budget it is only said: an unknown argument is still
+ * stripped and the call goes through.
+ *
+ * With several it is refused. A mistyped `budget_id` was stripped like any
+ * other, and the call went to the default budget, writes included.
  *
  * An empty shape says nothing. A tool that takes no arguments never had it.
  */
 function closedObject(shape: z.ZodRawShape) {
-  const object = z.object(shape);
-  return Object.keys(shape).length === 0 ? object : object.meta({ additionalProperties: false });
+  if (Object.keys(shape).length === 0) return z.object(shape);
+  if (!servesManyBudgets()) return z.object(shape).meta({ additionalProperties: false });
+  return z.strictObject(shape, {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? `This tool has no argument called ${issue.keys.map((key) => `"${key}"`).join(', ')}, ` +
+          'so nothing was done. It takes: ' +
+          `${Object.keys(shape).join(', ')}. The budget goes in budget_id.`
+        : undefined,
+  });
 }

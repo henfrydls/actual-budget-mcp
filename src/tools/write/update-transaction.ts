@@ -141,6 +141,12 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
   const link =
     input.schedule === undefined ? null : await readLink(input.transaction_id, input.schedule);
 
+  // Before the payee as well: a payee that does not exist is created, and it
+  // would stay there if the category or the date were then refused.
+  const categoryId =
+    typeof input.category === 'string' ? await resolveCategoryId(input.category) : null;
+  const date = input.date === undefined ? undefined : resolveDate(input.date);
+
   const updates: Record<string, unknown> = {};
   const changes: string[] = [];
   let note: string | null = null;
@@ -187,14 +193,14 @@ export async function updateTransactionFields(input: UpdateTransactionInput): Pr
     updates.category = null;
     changes.push('Category → none, the transaction is now uncategorized');
   } else if (input.category !== undefined) {
-    updates.category = await resolveCategoryId(input.category);
+    updates.category = categoryId;
     const categories = await api.getCategories();
     const cat = categories.find((c) => c.id === updates.category);
     changes.push(`Category → ${cat?.name || input.category}`);
   }
 
-  if (input.date !== undefined) {
-    updates.date = resolveDate(input.date);
+  if (date !== undefined) {
+    updates.date = date;
     changes.push(`Date → ${updates.date}`);
   }
 

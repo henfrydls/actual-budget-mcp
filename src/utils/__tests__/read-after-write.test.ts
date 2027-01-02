@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { findUnsettledReads } from '../unsettled-reads.js';
+import { findUnsettledReads } from './unsettled-reads.js';
 
 /**
  * Apply the detector to the tests that touch the real engine.
@@ -11,7 +11,7 @@ import { findUnsettledReads } from '../unsettled-reads.js';
  * fast loop, which is the loop people watch. It reads files and starts no
  * engine, so it belongs with the unit tests anyway.
  *
- * The detection itself lives in `src/utils/unsettled-reads.ts` and is tested
+ * The detection itself lives in `unsettled-reads.ts` and is tested
  * against its own evasions and false positives next to it, which is the part
  * the first version of this file lacked: it was a regex loop with no cover, and
  * four different ways of neutralising it left the suite green.

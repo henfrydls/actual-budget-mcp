@@ -163,7 +163,7 @@ export function describeDivergences(divergences: SpendingDivergence[]): string[]
     '',
     `WARNING: ${divergences.length} ${divergences.length === 1 ? 'category disagrees' : 'categories disagree'} with the transactions behind them.`,
     "The budget module and the month's own transactions do not match, so the",
-    'numbers above may understate or overstate what was really spent. The',
+    'numbers above may understate or overstate what was really spent.',
     'The transaction figures usually deserve more weight, since they are the',
     'underlying records, but check them: a half-synced delete can leave',
     'transactions behind whose account is gone, and those inflate this side.',

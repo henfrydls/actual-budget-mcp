@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findUnsettledReads } from '../unsettled-reads.js';
+import { findUnsettledReads } from './unsettled-reads.js';
 
 /**
  * The guard against getting this wrong, guarded.

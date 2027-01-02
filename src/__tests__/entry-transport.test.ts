@@ -42,9 +42,6 @@ vi.mock('../connection.js', () => ({
   shutdown: vi.fn().mockResolvedValue(undefined),
   getInternal: vi.fn(),
 }));
-vi.mock('../utils/native-binding.js', () => ({
-  ensureNativeBinding: () => ({ status: 'mocked', detail: '' }),
-}));
 vi.mock('../utils/runtime-check.js', () => ({ assertSupportedRuntime: () => undefined }));
 
 const VARS = [

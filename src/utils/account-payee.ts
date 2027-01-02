@@ -27,6 +27,32 @@ export function accountPayees(
   return { same, targets };
 }
 
+/**
+ * The payees, as lines, with the ones that stand for an open account apart.
+ *
+ * Actual gives those the name of the account, so in one list they look like
+ * any other, and using one makes a transfer.
+ */
+export async function listPayees(): Promise<{ ordinary: string[]; accounts: string[] }> {
+  const payees = (await api.getPayees())
+    .filter((p) => p.name !== '')
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const line = (p: Payees[number]) => `  ${p.name} (${p.id})`;
+  const ordinary = payees.filter((p) => !p.transfer_acct).map(line);
+  const ofAccounts = payees.filter((p) => p.transfer_acct);
+  if (ofAccounts.length === 0) return { ordinary, accounts: [] };
+
+  const closed = new Set((await api.getAccounts()).filter((a) => a.closed).map((a) => a.id));
+  const open = ofAccounts.filter((p) => !closed.has(p.transfer_acct!)).map(line);
+  return {
+    ordinary,
+    accounts:
+      open.length === 0
+        ? []
+        : ['', 'Your accounts. Using one of these ids as a payee makes a transfer:', ...open],
+  };
+}
+
 /** The payee ids as they go in a reply, and what to know before using one. */
 export function transferAdvice(targets: Payees): { ids: string; after: string } {
   return {

@@ -23,9 +23,9 @@
 # which is worth recording because the script changed with it.
 #
 #   up to 12.x  one binary per ABI and platform, as release downloads. The
-#               bundle carried all of them and chose the match at startup
-#               (src/utils/native-binding.ts), because a binary built for ABI
-#               137 will not load on a Node reporting 127.
+#               bundle carried all of them and chose the match at startup,
+#               because a binary built for ABI 137 will not load on a Node
+#               reporting 127.
 #   13.x on     N-API binaries inside the npm package, one per platform, no
 #               ABI in the name. Nothing is downloaded and nothing is chosen:
 #               `npm ci` puts them in place and better-sqlite3 resolves its own.
