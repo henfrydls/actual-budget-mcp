@@ -1288,7 +1288,7 @@ not end up as a second schedule.
 
 **save_schedule** - `schedule`: name or ID of the one to change, left out to create one. One that does not exist is refused, never created | `name`, `amount` and `date` (required to create). `amount` is negative for a payment and matches similar amounts; `exact_amount: true` matches only that one, and `amount_max` makes it a range | `frequency` (optional): `once` (default), `daily`, `weekly`, `monthly` or `yearly`, with `interval` for every 2 weeks and the like, `end_date` for the last date (or `never`), and `weekend` to `keep` a date on a weekend or move it to the Friday `before` or the Monday `after` | `account` and `payee` (optional): for a transfer, `payee` is the ID of the payee of the other account | `finished` (optional, to change one): `true` ends it and `false` starts it again | `confirm` (required to save)
 
-- A monthly schedule on the 31st is set for the last day of each month.
+- A monthly schedule on the 31st is set for the last day of each month. One on the 29th or 30th falls on the last day of the months that do not have it.
 - Schedules on several days of the month or on a weekday of it, such as the last Friday, keep those days when anything else changes. Writing them, taking the payee or the account off a schedule, and deleting one are done in Actual.
 - New schedules wait to be approved. The switch that makes one post by itself is in Actual, and changes here keep it as it is. If such a schedule is left due today or earlier, the preview says which transaction Actual will create.
 - Renaming one that a budget template uses breaks that template, and the preview names its category.

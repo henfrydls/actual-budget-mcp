@@ -182,7 +182,12 @@ function findPayee(
   return { create: wanted };
 }
 
-/** The categories whose template names this schedule, which a rename would break. */
+/**
+ * The categories whose template names this schedule, which a rename would break.
+ *
+ * One made in the app keeps the id beside the name and goes by the id, so a
+ * rename does not touch it. The engine ignores the notes of those categories.
+ */
 async function templatesUsing(name: string): Promise<string[]> {
   const rows = async (table: string, fields: string[]) =>
     ((await api.runQuery(api.q(table).select(fields) as never)) as { data?: unknown[] }).data ?? [];
@@ -192,21 +197,28 @@ async function templatesUsing(name: string): Promise<string[]> {
     ),
   );
   const line = /^\s*#template(?:-\d+)?\s+schedule\s+(?:full\s+)?(.+?)\s*(?:\[.*\])?\s*$/i;
-  const uses = (id: string, goal: string | null) => {
-    if ((notes.get(id) ?? '').split('\n').some((l) => line.exec(l)?.[1] === name)) return true;
+  const uses = (id: string, goal: string | null, source?: string) => {
+    if (source !== 'ui' && (notes.get(id) ?? '').split('\n').some((l) => line.exec(l)?.[1] === name)) return true;
     try {
-      const templates = JSON.parse(goal ?? '[]') as Array<{ type?: string; name?: string }>;
-      return templates.some((t) => t.type === 'schedule' && t.name === name);
+      const templates = JSON.parse(goal ?? '[]') as Array<{
+        type?: string;
+        name?: string;
+        scheduleId?: string;
+      }>;
+      return templates.some((t) => t.type === 'schedule' && !t.scheduleId && t.name === name);
     } catch {
       return false;
     }
   };
-  const categories = (await rows('categories', ['id', 'name', 'goal_def'])) as Array<{
+  const categories = (await rows('categories', ['id', 'name', 'goal_def', 'template_settings'])) as Array<{
     id: string;
     name: string;
     goal_def: string | null;
+    template_settings: { source?: string } | null;
   }>;
-  return categories.filter((c) => uses(c.id, c.goal_def)).map((c) => c.name);
+  return categories
+    .filter((c) => uses(c.id, c.goal_def, c.template_settings?.source))
+    .map((c) => c.name);
 }
 
 /**

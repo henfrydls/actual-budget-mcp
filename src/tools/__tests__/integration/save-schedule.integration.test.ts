@@ -19,6 +19,7 @@ import {
   testInternal,
 } from './actual-engine.js';
 import { formatDate } from '../../../utils/dates.js';
+import { buildWhen, dayNotes, upcoming } from '../../../utils/schedule-dates.js';
 import { registerDeleteRule } from '../../write/delete-rule.js';
 import { registerSaveSchedule } from '../../write/save-schedule.js';
 import { registerUpdateRule } from '../../write/update-rule.js';
@@ -298,10 +299,44 @@ describe.skipIf(skip)('save_schedule', () => {
     });
 
     it('warns of the days that some months or years do not have', async () => {
-      expect(await shown({ date: `${YEAR}-01-30` })).toContain('no day 30 are skipped');
-      expect(await shown({ date: `${YEAR}-01-28` })).not.toMatch(/skipped|last day/);
+      expect(await shown({ date: `${YEAR}-01-30` })).toMatch(
+        new RegExp(`Next dates: ${YEAR}-01-30, ${YEAR}-02-2[89], ${YEAR}-03-30[^]*no day 30 it falls on the last day`),
+      );
+      expect(await shown({ date: `${YEAR}-01-28` })).not.toMatch(/last day|older than/);
       const leap = YEAR + ((4 - (YEAR % 4)) % 4);
-      expect(await shown({ date: `${leap}-02-29`, frequency: 'yearly' })).toContain('leap years');
+      expect(await shown({ date: `${leap}-02-29`, frequency: 'yearly' })).toMatch(
+        new RegExp(`${leap}-02-29, ${leap + 1}-02-28[^]*not leap years it falls on 28 February`),
+      );
+      const on = (value: number, type = 'day', more: Array<{ type: string; value: number }> = []) =>
+        dayNotes({ start: '2027-01-15', frequency: 'monthly', patterns: [{ type, value }, ...more] });
+      expect(on(30)[0]).toContain('no day 30');
+      expect(on(29)[0]).toContain('no day 29');
+      // With several days, one sentence about the first would be half of it.
+      expect(on(30, 'day', [{ type: 'day', value: 5 }])).toEqual([]);
+      expect([...on(-1), ...on(5), ...on(30, 'FR')]).toEqual([]);
+    });
+
+    it('keeps its day when it is waiting on the last one of a short month', async () => {
+      // Actual 27.1 moves these to the end of February, and changing only the
+      // interval starts from the day it is waiting on.
+      const change = (start: string, next: string, frequency = 'monthly', input: object = {}) =>
+        buildWhen({ start, frequency, patterns: [] }, next, { interval: 2, ...input }, '2027-02-01');
+      const every2 = await change('2027-01-30', '2027-02-28');
+      expect(await upcoming(every2, '2027-02-01', 3)).toEqual(['2027-02-28', '2027-04-30', '2027-06-30']);
+      expect(await change('2027-01-29', '2027-02-28')).toMatchObject({ patterns: [{ type: 'day', value: 29 }] });
+      expect(await change('2027-01-31', '2027-02-28')).toMatchObject({ patterns: [{ type: 'day', value: -1 }] });
+      expect(await change('2027-01-28', '2027-02-28')).toMatchObject({ patterns: [] });
+
+      await expect(change('2024-02-29', '2027-02-28', 'yearly')).rejects.toThrow(/29 February.*Pass date/);
+      // A date, or another frequency in either direction, leaves nothing to ask.
+      expect(await change('2024-02-29', '2027-02-28', 'yearly', { date: '2027-03-01' })).toMatchObject({ start: '2027-03-01' });
+      expect(await change('2024-02-29', '2027-02-28', 'yearly', { frequency: 'weekly' })).toMatchObject({ start: '2027-02-28' });
+      expect(await change('2024-02-29', '2027-03-29', 'monthly', { frequency: 'yearly' })).toMatchObject({ start: '2027-03-29' });
+      // Days that were already written down stay as they are.
+      const written = { start: '2027-01-31', frequency: 'monthly', patterns: [{ type: 'day', value: 15 }] };
+      expect(await buildWhen(written, '2027-02-15', { interval: 2 }, '2027-02-01')).toMatchObject({ patterns: written.patterns });
+      expect(await change('2024-02-29', '2028-02-29', 'yearly')).toMatchObject({ start: '2028-02-29' });
+      expect(await change('2024-02-28', '2027-02-28', 'yearly')).toMatchObject({ start: '2027-02-28' });
     });
 
     it('repeats, ends and moves off weekends as asked', async () => {
@@ -539,6 +574,25 @@ describe.skipIf(skip)('save_schedule', () => {
       await refused({ schedule: 'Other', name: 'house' }, /already a schedule "House"/);
       // Its own name in another case is not taken.
       await save({ schedule: 'House', name: 'HOUSE' });
+    });
+
+    it('knows when a template goes by the id, which a rename does not break', async () => {
+      await rent();
+      const { id } = await get('Rent');
+      const template = { type: 'schedule', directive: 'template', priority: 0, name: 'Rent' };
+      const uses = async (templates: object[], source: string) => {
+        await send('budget/set-category-automations', {
+          categoriesWithTemplates: [{ id: food, templates }],
+          settings: { source },
+        });
+        return (await preview({ schedule: 'Rent', name: 'House' })).includes('template of Food');
+      };
+      expect(await uses([template], 'ui')).toBe(true);
+      expect(await uses([{ ...template, scheduleId: id }], 'ui')).toBe(false);
+      // The notes of a category that uses automations are ignored by Actual.
+      await send('notes-save', { id: food, note: '#template schedule Rent' });
+      expect(await uses([{ ...template, scheduleId: id }], 'ui')).toBe(false);
+      expect(await uses([], 'notes')).toBe(true);
     });
 
     it('leaves alone what somebody added to the rule', async () => {

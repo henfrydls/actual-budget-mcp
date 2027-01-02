@@ -104,21 +104,29 @@ function hasOwnDays(old: Recurrence): boolean {
   return patterns.length > 1 || patterns.some((p) => p.type !== 'day');
 }
 
-/** What to know about a day that some months or years do not have. */
+/**
+ * What to know about a day that some months or years do not have.
+ *
+ * Measured: from Actual 27.1 the last day of the month stands in for it.
+ * 26.12 skipped those months and years, and its apps still do.
+ */
 export function dayNotes(when: When): string[] {
   if (!isRecurrence(when)) return [];
   const day = Number(when.start.slice(8));
   const patterns = when.patterns ?? [];
+  const older = 'Actual apps older than 27.1 skip';
   if (when.frequency === 'monthly') {
-    if (patterns.length === 0 && day > 28) {
-      return [`Months that have no day ${day} are skipped.`];
+    const [only] = patterns;
+    const on = patterns.length === 0 ? day : patterns.length === 1 && only.type === 'day' ? only.value : 0;
+    if (on > 28) {
+      return [`In months that have no day ${on} it falls on the last day. ${older} those months.`];
     }
     if (day === 31 && patterns.length === 1 && patterns[0].value === -1) {
       return ['It is set for the last day of the month, because some months have no day 31.'];
     }
   }
   if (when.frequency === 'yearly' && when.start.slice(5) === '02-29') {
-    return ['It only happens in leap years, because it is on 29 February.'];
+    return [`In years that are not leap years it falls on 28 February. ${older} those years.`];
   }
   return [];
 }
@@ -188,15 +196,32 @@ export async function buildWhen(
     const start =
       date ?? (old && next ? await unmovedNext(old, next) : typeof stored === 'string' ? stored : next);
     if (!start) throw new Error(`It has no date. Pass date as well. ${NOTHING}`);
+    const oldDay = Number(old?.start.slice(8));
+    if (
+      date === undefined &&
+      target === 'yearly' &&
+      old?.frequency === 'yearly' &&
+      old.start.endsWith('-02-29') &&
+      !start.endsWith('-02-29')
+    ) {
+      throw new Error(
+        `This schedule is on 29 February and is waiting on ${start}. Pass date as well, to say ` +
+          `which day it is on from now on. ${NOTHING}`,
+      );
+    }
     const sameDays = date === undefined && old?.frequency === 'monthly' && target === 'monthly';
     when = {
       start,
       frequency: target,
       interval: interval ?? (old?.frequency === target ? old.interval || 1 : 1),
-      // Measured: a monthly from the 31st skips every month without one, and
-      // -1 is the last day of each month.
+      // -1 is the last day of each month. A monthly from the 31st means the
+      // same from Actual 27.1, and before it skipped the months without one.
+      // One on the 30th can be waiting on 28 February, so its own day is
+      // written down when the start moves there.
       patterns: sameDays
-        ? (old.patterns ?? [])
+        ? old.patterns?.length || oldDay <= 28
+          ? (old.patterns ?? [])
+          : [{ type: 'day', value: oldDay === 31 ? -1 : oldDay }]
         : target === 'monthly' && start.endsWith('-31')
           ? [{ type: 'day', value: -1 }]
           : [],
