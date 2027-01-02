@@ -1,6 +1,7 @@
 import * as api from '@actual-app/api';
 import { resolveMonth } from './dates.js';
 import { describeError } from './errors.js';
+import { transactionsQuery } from './transaction-query.js';
 import type { BudgetMonth } from '../types.js';
 
 /**
@@ -76,4 +77,41 @@ export function missingNote(missing: string[]): string[] {
   return [
     `${missing.length} month${one ? '' : 's'} in that window ${one ? 'is' : 'are'} before this budget starts and ${one ? 'was' : 'were'} left out: ${missing.join(', ')}.`,
   ];
+}
+
+/** Said where an average would be, when there is no whole month to take one of. */
+export const NO_AVERAGE = 'No month here has ended yet, so there is no average.';
+
+/**
+ * The month of the first transaction that matches, or nothing if none does.
+ *
+ * Asked of every date and not of the window on show: a quiet month at the
+ * start of a short window is a real zero, and only the whole history tells it
+ * from the months Actual adds before anything was recorded.
+ */
+export async function firstMonthWith(
+  filter: Record<string, unknown>,
+): Promise<string | undefined> {
+  const { data } = (await api.runQuery(
+    transactionsQuery('all').filter(filter).orderBy('date').limit(1).select(['date']) as never,
+  )) as { data: Array<{ date: string }> };
+  return data[0]?.date.slice(0, 7);
+}
+
+/**
+ * The months an average is taken over: the ones that ended, from the first
+ * with activity. An empty one after that counts.
+ */
+export function monthsToAverage(months: string[], first: string | undefined): string[] {
+  const ended = months.filter(hasEnded);
+  const since = ended.filter((month) => first === undefined || month >= first);
+  return since.length > 0 ? since : ended;
+}
+
+/** The line that says an average starts later than the window does. */
+export function startsLaterNote(months: string[], averaged: string[]): string[] {
+  const first = [...averaged].sort()[0];
+  return first !== undefined && months.some((month) => month < first)
+    ? [`Averages start in ${first}, the first month with activity.`]
+    : [];
 }

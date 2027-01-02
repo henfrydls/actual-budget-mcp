@@ -44,6 +44,7 @@ export function fakeQ(table: string) {
       lastQuery.orderBy = o;
       return builder;
     },
+    limit: () => builder,
   };
   return builder;
 }

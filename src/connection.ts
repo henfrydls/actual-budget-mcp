@@ -17,7 +17,7 @@ import { readEnv } from './utils/env.js';
 import { refreshBudgetDecimalPlaces, resetBudgetDecimalPlaces } from './utils/currency.js';
 import { redactSecrets, withoutCredentials } from './utils/redact.js';
 import { serverUrlProblem } from './utils/server-url.js';
-import { budgetsProblem } from './utils/budgets.js';
+import { budgetsProblem, openBudgetId } from './utils/budgets.js';
 
 let initialized = false;
 let initializing: Promise<void> | null = null;
@@ -52,10 +52,12 @@ export function getInternal(): ActualInternal {
 export function getConfig(): ConnectionConfig {
   // readEnv, not process.env: a client that leaves an optional field empty may
   // still set the variable to an unsubstituted placeholder, which is truthy.
-  const serverURL = readEnv('ACTUAL_SERVER_URL');
+  // Trimmed, like the checks at startup: a pasted id often ends in a space,
+  // and it passed them and then named a budget that does not exist.
+  const serverURL = readEnv('ACTUAL_SERVER_URL')?.trim();
   const password = readEnv('ACTUAL_PASSWORD');
   const sessionToken = readEnv('ACTUAL_SESSION_TOKEN');
-  const budgetId = readEnv('ACTUAL_BUDGET_ID');
+  const budgetId = openBudgetId();
 
   if (!serverURL || !budgetId) {
     const missing = [];

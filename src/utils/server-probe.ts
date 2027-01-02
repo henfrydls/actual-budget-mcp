@@ -53,7 +53,9 @@ export function probeTarget(serverURL: string): { host: string; port: number } |
     return null;
   }
   return {
-    host: target.hostname,
+    // `hostname` keeps the brackets of an IPv6 address, and a socket takes it
+    // without them.
+    host: target.hostname.replace(/^\[(.*)\]$/, '$1'),
     port: Number(target.port) || (target.protocol === 'https:' ? 443 : 80),
   };
 }

@@ -32,6 +32,7 @@ const PASSWORD = 'invented-password';
 const NAMES = [
   'ACTUAL_SERVER_URL',
   'ACTUAL_BUDGET_ID',
+  'ACTUAL_BUDGET_IDS',
   'ACTUAL_PASSWORD',
   'ACTUAL_SESSION_TOKEN',
   'ACTUAL_DATA_DIR',
@@ -190,5 +191,36 @@ describe('the credential of the connection test (#349)', () => {
       expect(said).toMatch(/Nothing answered/);
       expect(said).not.toMatch(/ACTUAL_PASSWORD is not set/);
     }
+  });
+
+  it('tries every budget, and fails when one of them does', async () => {
+    const list = { ACTUAL_BUDGET_ID: '', ACTUAL_BUDGET_IDS: 'one, two', ACTUAL_PASSWORD: PASSWORD };
+    const asked = () => vi.mocked(api.downloadBudget).mock.calls.map(([id]) => id);
+    const good = await run(list);
+    expect(good.exit).toBe(0);
+    expect(asked()).toEqual(['one', 'two']);
+    expect(good.said.match(/All tests passed/g)).toHaveLength(1);
+    const dirs = vi.mocked(api.init).mock.calls.map(([config]) => config?.dataDir);
+    expect(dirs).toEqual([join(dir, 'budgets', 'one'), join(dir, 'budgets', 'two')]);
+
+    vi.stubEnv('ACTUAL_DATA_DIR', dir);
+    vi.mocked(api.downloadBudget).mockReset().mockRejectedValueOnce(new Error('broken'));
+    const bad = await run({ ...list, ACTUAL_DATA_DIR: dir });
+    expect(bad.exit).toBe(1);
+    expect(asked()).toEqual(['one', 'two']);
+    expect(bad.said).not.toContain('All tests passed');
+  });
+
+  it('ignores the spaces around the address and the id', async () => {
+    const { exit } = await run({
+      ACTUAL_SERVER_URL: ' http://127.0.0.1:5006 ',
+      ACTUAL_BUDGET_ID: 'budget-1 ',
+      ACTUAL_PASSWORD: PASSWORD,
+    });
+    expect(exit).toBe(0);
+    expect(vi.mocked(api.downloadBudget).mock.calls[0][0]).toBe('budget-1');
+    expect(vi.mocked(api.init).mock.calls[0][0]).toMatchObject({
+      serverURL: 'http://127.0.0.1:5006',
+    });
   });
 });

@@ -10,7 +10,7 @@ import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { isIncome } from '../../utils/income.js';
 import { budgetCurrencyCode, budgetDecimalPlaces } from '../../utils/currency.js';
 import { syncNow } from '../../utils/sync-clock.js';
-import { queueBudgetWrite } from '../../utils/budget-writes.js';
+import { queueBudgetWrite, readBack } from '../../utils/budget-writes.js';
 
 /**
  * Move budgeted money between two categories, creating no transaction.
@@ -402,7 +402,10 @@ export function registerTransferBetweenCategories(server: Registrar): void {
           }
           await syncNow();
 
-          const after = (await api.getBudgetMonth(month)) as unknown as BudgetMonth;
+          const after = await readBack(
+            month,
+            `${formatMoney(cents)} from ${beforeFrom.name} to ${beforeTo.name}.`,
+          );
           const afterFrom = fromId === POOL ? poolSnapshot(after) : snapshot(after, fromId);
           const afterTo = toId === POOL ? poolSnapshot(after) : snapshot(after, toId);
 

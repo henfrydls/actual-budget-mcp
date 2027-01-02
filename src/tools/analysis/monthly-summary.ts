@@ -5,7 +5,16 @@ import { formatMoney } from '../../utils/money.js';
 import { resolveMonth, getMonthRange } from '../../utils/dates.js';
 import { sectionHeader, formatTable, formatPercent } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
-import { hasEnded, missingNote, notEndedNote, readWindow } from '../../utils/budget-month.js';
+import {
+  NO_AVERAGE,
+  firstMonthWith,
+  hasEnded,
+  missingNote,
+  monthsToAverage,
+  notEndedNote,
+  readWindow,
+  startsLaterNote,
+} from '../../utils/budget-month.js';
 import { totalsWithMisfiledIncome } from '../../utils/income.js';
 
 export function registerMonthlySummary(server: Registrar): void {
@@ -31,6 +40,12 @@ export function registerMonthlySummary(server: Registrar): void {
         const currentMonth = resolveMonth();
         const { present, missing } = await readWindow(getMonthRange(currentMonth, monthCount));
 
+        const months = present.map((p) => p.month);
+        const averaged = monthsToAverage(
+          months,
+          await firstMonthWith({ 'account.offbudget': false }),
+        );
+
         const lines: string[] = [
           sectionHeader(`Monthly Summary (${monthCount} months)`),
           '',
@@ -40,15 +55,13 @@ export function registerMonthlySummary(server: Registrar): void {
         const rows: string[][] = [];
         let totalIncome = 0;
         let totalExpenses = 0;
-        let ended = 0;
 
         for (const { month, budget } of present) {
           const { income, spent } = totalsWithMisfiledIncome(budget); // spent is negative
           const savings = income + spent;
           const rate = income !== 0 ? (savings / Math.abs(income)) * 100 : 0;
 
-          if (hasEnded(month)) {
-            ended++;
+          if (averaged.includes(month)) {
             totalIncome += income;
             totalExpenses += spent;
           }
@@ -68,14 +81,15 @@ export function registerMonthlySummary(server: Registrar): void {
         const avgRate = totalIncome !== 0 ? (totalSavings / Math.abs(totalIncome)) * 100 : 0;
 
         lines.push('');
-        if (ended > 0) {
-          lines.push(`Average Income:   ${formatMoney(Math.round(totalIncome / ended))}`);
-          lines.push(`Average Expenses: ${formatMoney(Math.round(totalExpenses / ended))}`);
-          lines.push(`Average Savings:  ${formatMoney(Math.round(totalSavings / ended))}`);
+        const count = averaged.length;
+        if (count > 0) {
+          lines.push(`Average Income:   ${formatMoney(Math.round(totalIncome / count))}`);
+          lines.push(`Average Expenses: ${formatMoney(Math.round(totalExpenses / count))}`);
+          lines.push(`Average Savings:  ${formatMoney(Math.round(totalSavings / count))}`);
           lines.push(`Overall Rate:     ${formatPercent(avgRate)}`);
-          lines.push(...notEndedNote(present.map((p) => p.month)));
+          lines.push(...notEndedNote(months), ...startsLaterNote(months, averaged));
         } else {
-          lines.push('No month here has ended yet, so there is no average.');
+          lines.push(NO_AVERAGE);
         }
         lines.push(...missingNote(missing));
 

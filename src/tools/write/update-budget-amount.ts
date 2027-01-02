@@ -7,7 +7,7 @@ import { resolveMonth } from '../../utils/dates.js';
 import { resolveCategoryId } from '../../utils/resolvers.js';
 import type { BudgetMonth, BudgetMonthGroup, BudgetMonthCategory } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
-import { queueBudgetWrite } from '../../utils/budget-writes.js';
+import { queueBudgetWrite, readBack } from '../../utils/budget-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
 /**
@@ -121,10 +121,8 @@ export function registerUpdateBudgetAmount(server: Registrar): void {
         await syncNow();
 
         // Read back: Actual gives no error for a figure it does not keep.
-        const after = find(
-          (await api.getBudgetMonth(month)) as unknown as BudgetMonth,
-          categoryId,
-        )?.budgeted;
+        const sent = `${catName} in ${month}: ${formatMoney(previous)} -> ${formatMoney(amountCents)}.`;
+        const after = find(await readBack(month, sent), categoryId)?.budgeted;
         if (after !== amountCents) {
           throw new Error(
             `${formatMoney(amountCents)} was sent for ${catName} in ${month}, and the budget ` +

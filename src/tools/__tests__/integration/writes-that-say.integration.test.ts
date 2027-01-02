@@ -4,15 +4,20 @@ vi.mock('@actual-app/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@actual-app/api')>();
   return { ...actual, sync: vi.fn().mockResolvedValue(undefined) };
 });
-vi.mock('../../../connection.js', () => ({
-  ensureConnection: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock('../../../connection.js', async () => {
+  const real = await vi.importActual<typeof import('@actual-app/api')>('@actual-app/api');
+  return {
+    ensureConnection: vi.fn().mockResolvedValue(undefined),
+    getInternal: () => (real as unknown as { internal: unknown }).internal,
+  };
+});
 
 import { initTestEngine, shutdownTestEngine, createFreshBudget, api } from './actual-engine.js';
 import { createTransaction } from '../../write/create-transaction.js';
 import { createTransactions } from '../../write/create-transactions.js';
 import { createSplitTransaction } from '../../write/create-split-transaction.js';
 import { registerCreateTransfer } from '../../write/create-transfer.js';
+import { registerTransferBetweenCategories } from '../../write/transfer-between-categories.js';
 import { registerUpdateBudgetAmount } from '../../write/update-budget-amount.js';
 import { updateTransactionFields } from '../../write/update-transaction.js';
 import { resolveMonth } from '../../../utils/dates.js';
@@ -209,6 +214,40 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('writes that say wh
       const reply = await budget({ category: food, amount: 50, month });
       expect(reply.isError).toBe(true);
       expect(reply.content[0].text).toMatch(/50\.00 was sent for Food.*shows 0\.00/s);
+    });
+
+    it('says the figure was sent when it cannot be read back', async () => {
+      await fresh('read-back');
+      const read = api.getBudgetMonth;
+      const failing = () => {
+        let reads = 0;
+        vi.spyOn(api, 'getBudgetMonth').mockImplementation(async (m) => {
+          if (++reads > 1) throw new Error('database is locked');
+          return await read(m);
+        });
+      };
+      failing();
+      const reply = await budget({ category: food, amount: 50, month, mode: 'delta' });
+      expect(reply.isError).toBe(true);
+      expect(reply.content[0].text).toMatch(
+        /Food in .*: 0\.00 -> 50\.00\. That was sent.*database is locked.*Do not repeat it/s,
+      );
+      vi.restoreAllMocks();
+      failing();
+      const moved = await toolOf(registerTransferBetweenCategories as never).handler({
+        from: 'Food',
+        to: 'Fun',
+        amount: 20,
+        month,
+      });
+      expect(moved.isError).toBe(true);
+      expect(moved.content[0].text).toMatch(
+        /20\.00 from Food to Fun\. That was sent.*Do not repeat it/s,
+      );
+      vi.restoreAllMocks();
+      const after = JSON.stringify(await api.getBudgetMonth(month));
+      expect(after).toContain('"budgeted":3000');
+      expect(after).toContain('"budgeted":2000');
     });
 
     it('does not say that a repeated call is safe', () => {

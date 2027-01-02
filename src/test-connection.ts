@@ -16,6 +16,8 @@ import { describeError } from './utils/errors.js';
 import { withoutCredentials } from './utils/redact.js';
 import { cleanConsole } from './utils/console-to-stderr.js';
 import { serverUrlProblem } from './utils/server-url.js';
+import { servesManyBudgets } from './utils/budgets.js';
+import { everyBudget } from './workers/every-budget.js';
 import { pathToFileURL } from 'node:url';
 
 /** The variable the server signs in with, never its value. */
@@ -68,7 +70,7 @@ export async function testConnection() {
   // Check env vars
   const missing: string[] = [];
   if (!serverUrl) missing.push('ACTUAL_SERVER_URL');
-  if (!budgetId) missing.push('ACTUAL_BUDGET_ID');
+  if (!budgetId && !servesManyBudgets()) missing.push('ACTUAL_BUDGET_ID');
 
   if (missing.length > 0) {
     console.error(`Missing required environment variables: ${missing.join(', ')}`);
@@ -88,6 +90,16 @@ export async function testConnection() {
     process.exit(1);
   }
 
+  let failed = 0;
+  await everyBudget(async (id) => {
+    if (!(await testBudget(serverUrl!, id ?? budgetId!))) failed++;
+  });
+  if (failed > 0) process.exit(1);
+  console.log('\n=== All tests passed! MCP server is ready to use. ===');
+}
+
+/** One budget, from signing in to its figures. Whether all of it worked. */
+async function testBudget(serverUrl: string, budgetId: string): Promise<boolean> {
   console.log(`Server URL: ${withoutCredentials(serverUrl)}`);
   console.log(`Budget ID:  ${budgetId}`);
   console.log(`Credential: ${credentialInUse()}`);
@@ -132,15 +144,14 @@ export async function testConnection() {
     console.log(`   Total Income:   ${formatMoney(budget.totalIncome)}`);
     console.log(`   Total Spent:    ${formatMoney(budget.totalSpent)}`);
 
-    console.log('\n=== All tests passed! MCP server is ready to use. ===');
-
     await shutdown();
+    return true;
   } catch (error) {
     // The connection's own messages already name the variable to look at.
     console.error(`\nError: ${describeError(error)}`);
 
     try { await shutdown(); } catch { /* ignore */ }
-    process.exit(1);
+    return false;
   }
 }
 

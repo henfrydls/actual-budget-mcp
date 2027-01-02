@@ -40,11 +40,14 @@ export function serverUrlProblem(raw: string | undefined): string | undefined {
   let url: URL;
   try {
     url = new URL(raw.trim());
+    // `localhost:5006` parses, as the protocol `localhost:` and no host, and
+    // then every call answers that nothing is listening.
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('not http');
   } catch {
     // Nothing of the address is repeated here, not even redacted. This is
     // the branch a password with a `/` or a `#` in it lands in, and the
     // only thing that can be said about a string that does not parse is
-    // that it does not parse.
+    // that it does not parse. One with another protocol lands here as well.
     return (
       'ACTUAL_SERVER_URL is not a URL this can read, so nothing can be reached with ' +
       'it. Write it as scheme, host and port, for example http://127.0.0.1:5006. ' +

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
+import { startedByPool } from '../workers/worker-env.js';
 
 /** The folder of this package: the clone, when it runs from source. */
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -34,4 +35,7 @@ export function unreadEnvFile(cwd: string = process.cwd(), root: string = ROOT):
   );
 }
 
-loadEnvFile();
+// Not in the process of one budget. The pool has read it, and passes on what
+// that process needs: reading it again put back the list of budgets, and with
+// it every one of them started a pool of its own, with no end.
+if (!startedByPool()) loadEnvFile();

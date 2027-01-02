@@ -147,7 +147,53 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('figures that hold'
       expect(summary).toContain(`Averages leave out ${NOW}`);
       const balance = (await ask(registerGetCategoryBalance, { category: 'Food', months: 4 })).text;
       expect(balance).toContain('3-month avg spent: -600.00');
-      expect((await ask(registerMonthlySummary, { months: 1 })).text).toMatch(/there is no average/);
+      const alone = 'No month here has ended yet, so there is no average.';
+      expect((await ask(registerMonthlySummary, { months: 1 })).text).toContain(alone);
+      const one = (await ask(registerGetCategoryBalance, { category: 'Food', months: 1 })).text;
+      expect(one).toContain(alone);
+    });
+  });
+
+  describe('the months before anything was recorded', () => {
+    const late = async (name: string) => {
+      await fresh(name, ['Food', 'Fun']);
+      await add([
+        [`${THIRD}-10`, -10000, 'Fun'],
+        // Nothing for Food here in between, which is a real zero.
+        [`${BEFORE}-10`, -60000, 'Food'],
+        [`${LAST}-10`, -20000, 'Food'],
+      ]);
+      // Further back than the budget would go by itself.
+      await api.setBudgetAmount(MONTHS[4], ids.Fun, 0);
+    };
+
+    it('are left out of the averages, which say where they start', async () => {
+      await late('leading');
+      const summary = (await ask(registerMonthlySummary, { months: 24 })).text;
+      expect(summary).toMatch(new RegExp(`${MONTHS[4]} +0\\.00`));
+      expect(summary).toContain('Average Expenses: -300.00');
+      expect(summary).toContain(`Averages start in ${THIRD}, the first month with activity.`);
+      const food = (await ask(registerGetCategoryBalance, { category: 'Food', months: 24 })).text;
+      expect(food).toContain('2-month avg spent: -400.00');
+      expect(food).toContain(`Averages start in ${BEFORE}`);
+    });
+
+    it('a quiet month counts, in the middle or at the start of a short window', async () => {
+      await late('quiet');
+      const args = { category: 'Fun', months: 3 };
+      const fun = (await ask(registerGetCategoryBalance, args)).text;
+      expect(fun).toContain('2-month avg spent: 0.00');
+      expect(fun).not.toContain('Averages start');
+      // Budgeted and not spent is activity as well.
+      await api.setBudgetAmount(THIRD, ids.Food, 5000);
+      const food = (await ask(registerGetCategoryBalance, { category: 'Food', months: 24 })).text;
+      expect(food).toContain('3-month avg spent: -266.67');
+    });
+
+    it('do not hide the average when nothing was ever recorded', async () => {
+      await fresh('never', ['Food']);
+      const { text } = await ask(registerGetCategoryBalance, { category: 'Food', months: 2 });
+      expect(text).toContain('1-month avg spent: 0.00');
     });
   });
 

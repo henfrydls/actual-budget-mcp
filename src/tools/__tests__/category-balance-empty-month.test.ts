@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fakeQ } from './fake-query.js';
 
 const getBudgetMonth = vi.fn();
 vi.mock('@actual-app/api', () => ({
   getBudgetMonth: (...a: unknown[]) => getBudgetMonth(...a),
+  runQuery: vi.fn().mockResolvedValue({ data: [] }),
+  q: (table: string) => fakeQ(table),
   getCategories: vi.fn().mockResolvedValue([{ id: 'cat-1', name: 'Fun', group_id: 'grp-1' }]),
   getCategoryGroups: vi.fn().mockResolvedValue([{ id: 'grp-1', name: 'Spending' }]),
   utils: {

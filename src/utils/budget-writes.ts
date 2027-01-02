@@ -1,4 +1,7 @@
+import * as api from '@actual-app/api';
+import { describeError } from './errors.js';
 import { makeQueue } from './serialize.js';
+import type { BudgetMonth } from '../types.js';
 
 /**
  * One queue for every tool that reads a budget figure and writes it back.
@@ -27,3 +30,21 @@ import { makeQueue } from './serialize.js';
  * #111. Two servers on one budget are already in that state for transactions.
  */
 export const queueBudgetWrite = makeQueue();
+
+/**
+ * The month after a change to it, to check the change.
+ *
+ * The change is in the budget by now, so a failure to read says so. As a plain
+ * error it reads as nothing done, and repeating a delta or a move adds it twice.
+ */
+export async function readBack(month: string, sent: string): Promise<BudgetMonth> {
+  try {
+    return (await api.getBudgetMonth(month)) as unknown as BudgetMonth;
+  } catch (error) {
+    throw new Error(
+      `${sent} That was sent to the budget, and ${month} could not be read back to check it: ` +
+        `${describeError(error)} Do not repeat it before looking at the budget, because it ` +
+        'would be applied twice.',
+    );
+  }
+}

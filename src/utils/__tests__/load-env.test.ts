@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +54,26 @@ describe('the .env that is read', () => {
     expect(said).toContain('was not read');
     expect(said).not.toContain('zz-invented');
     expect(unreadEnvFile(project, project)).toBeUndefined();
+  });
+
+  it('is not read again in the process of one budget', async () => {
+    const config = vi.fn();
+    vi.doMock('dotenv', () => ({ config }));
+    const argv = process.argv;
+    try {
+      vi.resetModules();
+      process.argv = [...argv, '--worker'];
+      await import('../load-env.js');
+      expect(config).not.toHaveBeenCalled();
+      vi.resetModules();
+      process.argv = argv;
+      await import('../load-env.js');
+      expect(config).toHaveBeenCalledTimes(1);
+    } finally {
+      process.argv = argv;
+      vi.doUnmock('dotenv');
+      vi.resetModules();
+    }
   });
 
   it('does not stop on a .env it cannot read', () => {
