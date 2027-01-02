@@ -12,7 +12,7 @@ const connect = vi.fn().mockResolvedValue(undefined);
 const StdioServerTransport = vi.fn();
 const ensureConnection = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('dotenv/config', () => ({}));
+vi.mock('dotenv', () => ({ config: () => ({}) }));
 vi.mock('../utils/http-timeout.js', () => ({}));
 vi.mock('@actual-app/api', () => ({
   default: {},

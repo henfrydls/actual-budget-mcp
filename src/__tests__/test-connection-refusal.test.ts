@@ -9,7 +9,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
  * about them.
  */
 
-vi.mock('dotenv/config', () => ({}));
+vi.mock('dotenv', () => ({ config: () => ({}) }));
 vi.mock('../utils/http-timeout.js', () => ({}));
 vi.mock('@actual-app/api', () => ({
   default: {},

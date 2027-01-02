@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import 'dotenv/config';
+// First, so that everything below sees what it sets.
+import { unreadEnvFile } from './utils/load-env.js';
 // Before anything that imports `@actual-app/api`: the bundle captures
 // `globalThis.fetch` when it loads, so a wrapper installed later is never
 // seen. Gives every SDK request a deadline it otherwise does not have (#99).
@@ -53,6 +54,10 @@ const restoreConsole = sendConsoleToStderr();
 // whose stray rejections motivated this.
 installProcessGuards();
 
+// A `.env` in the folder this was started in used to be read. Somebody who
+// relied on that is told once, and not again by the process of each budget.
+const unreadEnv = startedByPool() ? undefined : unreadEnvFile();
+if (unreadEnv !== undefined) console.error(`[actual-budget-mcp] ${unreadEnv}`);
 
 // --version / -v: answered before anything else, and before any config is
 // required. Typing it used to fall through to startup validation and print

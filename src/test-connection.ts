@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import 'dotenv/config';
+// First, so that everything below sees what it sets.
+import './utils/load-env.js';
 // Before anything that imports `@actual-app/api`, for the reason given in
 // `src/index.ts`. This entry point needs it most: it is the command someone
 // runs *because* the server is not answering, and without the deadline it is
@@ -71,7 +72,7 @@ export async function testConnection() {
 
   if (missing.length > 0) {
     console.error(`Missing required environment variables: ${missing.join(', ')}`);
-    console.error('\nCreate a .env file with:');
+    console.error('\nCreate a .env file in the folder of this server with:');
     console.error('  ACTUAL_SERVER_URL=http://localhost:5006');
     console.error('  ACTUAL_BUDGET_ID=your-budget-sync-id');
     console.error('  ACTUAL_PASSWORD=your-password  (optional, leave empty if no password)');
