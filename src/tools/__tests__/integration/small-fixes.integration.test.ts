@@ -104,6 +104,22 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('small fixes', () =
     }
   });
 
+  it('update_payee does not take part of a name over the whole name of an account', async () => {
+    const payeeNames = async () =>
+      (await api.getPayees()).filter((p) => !p.transfer_acct).map((p) => p.name);
+    await api.createPayee({ name: 'Savings Bank interest' });
+    const refused = await ask('update_payee', { payee: 'Savings', name: 'Other' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('update_account');
+    expect(await payeeNames()).toContain('Savings Bank interest');
+
+    // With the same whole name, it is the shop.
+    await api.createPayee({ name: 'Savings' });
+    const renamed = await ask('update_payee', { payee: 'Savings', name: 'Other' });
+    expect(renamed.text).toBe('Payee renamed: Savings → Other');
+    expect(await payeeNames()).toEqual(expect.arrayContaining(['Savings Bank interest', 'Other']));
+  });
+
   it('the accounts resource counts the rows dated ahead, as list_accounts does', async () => {
     await api.addTransactions(checking, [{ date: '2099-01-01', amount: -5000 }] as never);
     expect((await ask('list_accounts')).text).toContain('Checking: 950.00');

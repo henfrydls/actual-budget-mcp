@@ -189,6 +189,16 @@ describe('resolvePayeeId', () => {
     expect(await resolvePayeeId('Savings')).toBe('shop');
   });
 
+  it('takes the whole name of an account before part of the name of a shop', async () => {
+    vi.mocked(api.getPayees).mockResolvedValue([
+      { id: 'shop', name: 'Savings Bank interest' },
+      { id: 'acct', name: 'Savings', transfer_acct: 'acct-1' },
+    ] as any);
+    expect(await resolvePayeeId('savings')).toBe('acct');
+    expect(await resolvePayeeId('Savings Bank')).toBe('shop');
+    expect(await resolvePayeeId('Sav')).toBe('shop');
+  });
+
   it('excludes empty-named payees', async () => {
     // Empty name payee should not be findable
     const result = await resolvePayeeId('DGII');

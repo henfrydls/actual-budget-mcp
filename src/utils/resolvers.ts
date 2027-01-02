@@ -376,18 +376,14 @@ export async function resolvePayeeId(nameOrId: string): Promise<string> {
   const byId = payees.find((p) => p.id === nameOrId);
   if (byId) return byId.id;
 
-  // Case-insensitive name match, exact before substring. The payees of the
-  // user's own accounts come second: with a shop named like one, the name
-  // means the shop.
-  const ordinary = payees.filter((p) => !p.transfer_acct && p.name !== '');
-  let matches = matchByName(ordinary, nameOrId, (p) => p.name);
-  if (matches.length === 0) {
-    matches = matchByName(
-      payees.filter((p) => p.transfer_acct),
-      nameOrId,
-      (p) => p.name,
-    );
-  }
+  // Case-insensitive name match over all of them, exact before substring. Only
+  // among equally good matches does a shop go before the payee of an account:
+  // otherwise part of a shop's name would beat the whole name of an account.
+  const named = payees.filter((p) => p.name !== '');
+  const ordinary = named.filter((p) => !p.transfer_acct);
+  let matches = matchByName(named, nameOrId, (p) => p.name);
+  const shops = matches.filter((p) => !p.transfer_acct);
+  if (shops.length > 0) matches = shops;
 
   if (matches.length === 0) {
     const names = ordinary.map((p) => p.name).join(', ');
