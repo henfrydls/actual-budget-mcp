@@ -140,3 +140,35 @@ describe('the report of a bank sync', () => {
     expect(text).toContain('120 days');
   });
 });
+
+describe('a row dated today, or ahead', () => {
+  it('is listed whatever the day is in UTC', async () => {
+    const asked = vi.mocked(api.getTransactions);
+    asked.mockReset().mockImplementation(
+      async (_id, _start, end) =>
+        [
+          { id: 't1', date: '2027-01-02', amount: -100, payee: 'p1' },
+          { id: 't2', date: '2027-01-04', amount: -200, payee: 'p1' },
+        ].filter((row) => row.date <= String(end)) as never,
+    );
+    vi.mocked(api.getPayees).mockResolvedValue([{ id: 'p1', name: 'Shop' }] as never);
+    const zone = process.env.TZ;
+    process.env.TZ = 'Australia/Sydney';
+    // 07:00 on the 2nd in Sydney, and still the 1st in UTC.
+    vi.useFakeTimers({ now: new Date('2027-01-01T20:00:00Z'), toFake: ['Date'] });
+    try {
+      const text = (
+        await describeSync({ newTransactions: ['t1', 't2'], updatedAccounts: ['a1'] }, ACCOUNTS)
+      ).join('\n');
+      expect(text).toContain('2027-01-02');
+      expect(text).toContain('2027-01-04');
+      expect(text).not.toMatch(/not listed/);
+      // 120 days before the 2nd, which is the day it is there.
+      expect(asked.mock.calls[0][1]).toBe('2026-09-04');
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+});

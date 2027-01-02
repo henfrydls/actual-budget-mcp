@@ -1,6 +1,7 @@
 import * as api from '@actual-app/api';
 import { getInternal } from '../connection.js';
 import { describeError } from './errors.js';
+import { formatDate } from './dates.js';
 import { formatMoney } from './money.js';
 import { API_KEY_BANK_SYNC, usesApiKey } from './api-key.js';
 
@@ -41,7 +42,7 @@ const WINDOW_DAYS = 120;
 function windowStart(): string {
   const from = new Date();
   from.setDate(from.getDate() - WINDOW_DAYS);
-  return from.toISOString().slice(0, 10);
+  return formatDate(from);
 }
 
 /**
@@ -56,8 +57,9 @@ async function rowsFor(
   updated: string[],
 ): Promise<Added[]> {
   if (ids.size === 0) return [];
+  // No end: a bank can date a row ahead, and "today" in UTC is yesterday all
+  // morning east of it. Either one left a row that did arrive out of the list.
   const start = windowStart();
-  const today = new Date().toISOString().slice(0, 10);
   const payees = await api.getPayees();
   const nameOf = new Map(payees.map((p) => [p.id, p.name]));
 
@@ -66,7 +68,7 @@ async function rowsFor(
   // say: an older library gives ids without naming the accounts.
   const toRead = updated.length > 0 ? accounts.filter((a) => updated.includes(a.id)) : accounts;
   for (const account of toRead) {
-    const rows = (await api.getTransactions(account.id, start, today)) as Array<{
+    const rows = (await api.getTransactions(account.id, start, '9999-12-31')) as Array<{
       id: string;
       date: string;
       amount: number;
@@ -130,8 +132,8 @@ export async function describeSync(
   if (rows.length < added.length) {
     lines.push(
       '',
-      `${added.length - rows.length} of them are not listed: they are dated outside the last ` +
-        `${WINDOW_DAYS} days, which is as far back as this looks.`,
+      `${added.length - rows.length} of them are not listed: they are dated more than ` +
+        `${WINDOW_DAYS} days ago, which is as far back as this looks.`,
     );
   }
   return lines;

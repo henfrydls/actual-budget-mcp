@@ -1,4 +1,5 @@
 import * as api from '@actual-app/api';
+import { resolveMonth } from './dates.js';
 import { describeError } from './errors.js';
 import type { BudgetMonth } from '../types.js';
 
@@ -47,4 +48,32 @@ export async function readWindow(
     else missing.push(month);
   }
   return { present, missing };
+}
+
+/**
+ * Whether a month has ended, so its figures can go into an average.
+ *
+ * On the 2nd, the month in progress holds two days of spending. Counted as a
+ * whole month it lowers every average and reads as spending going down.
+ */
+export function hasEnded(month: string): boolean {
+  return month < resolveMonth();
+}
+
+/** The line for an average that left months out, or nothing if none was. */
+export function notEndedNote(months: string[], what = 'Averages'): string[] {
+  const open = months.filter((month) => !hasEnded(month));
+  if (open.length === 0) return [];
+  return [
+    `${what} leave out ${open.join(', ')}, which ${open.length === 1 ? 'has' : 'have'} not ended.`,
+  ];
+}
+
+/** The line that names the months of a window the budget does not reach. */
+export function missingNote(missing: string[]): string[] {
+  if (missing.length === 0) return [];
+  const one = missing.length === 1;
+  return [
+    `${missing.length} month${one ? '' : 's'} in that window ${one ? 'is' : 'are'} before this budget starts and ${one ? 'was' : 'were'} left out: ${missing.join(', ')}.`,
+  ];
 }
