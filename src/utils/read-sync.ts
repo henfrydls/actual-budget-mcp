@@ -232,9 +232,8 @@ export interface McpServerLike {
  * who hit this put their own workaround, by patching `McpServer.prototype.tool`;
  * doing it on the way in is the same idea without the monkey patch.
  *
- * Only the read tools. The write tools already pull where it matters, before
- * the checks that decide whether to write, and syncing again on the way in
- * would be a second round trip for the same answer.
+ * Only the read tools. The write tools have a stricter one of their own, in
+ * `fresh-writes.ts`.
  *
  * `readOnlyHint` is what marks them, which is the same flag read-only mode
  * uses, so the two cannot drift apart. Resources have no such flag and need

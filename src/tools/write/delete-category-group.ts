@@ -7,6 +7,7 @@ import { describeError } from '../../utils/errors.js';
 import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import { queueBudgetWrite } from '../../utils/budget-writes.js';
+import { countWithCategory } from '../../utils/affected-transactions.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
 export interface DeleteCategoryGroupInput {
@@ -64,7 +65,10 @@ export async function deleteCategoryGroupGuarded(
     );
   }
 
+  const counts = [];
+  for (const { id } of inGroup) counts.push([id, (await countWithCategory(id)).total]);
   const confirmation = requireConfirmation({
+    losing: { key: `category group ${groupId}`, facts: { counts: counts.sort(), transferId } },
     subject: `Category group: ${groupName}`,
     losses:
       inGroup.length === 0

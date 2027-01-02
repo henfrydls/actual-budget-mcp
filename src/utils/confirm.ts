@@ -1,3 +1,5 @@
+import { forgetPreview, previewChanged, rememberPreview } from './preview-memory.js';
+
 /** What the caller passed in the tool's confirmation arguments. */
 export interface ConfirmationInput {
   confirm?: boolean;
@@ -9,6 +11,11 @@ export interface ConfirmationRequest {
   subject: string;
   /** Lines describing what would be lost. Already indented by the caller. */
   losses: string[];
+  /**
+   * What would be lost, as values: counts, balances, ids. Not the text, which
+   * can change without the loss changing. `key` is the thing and its id.
+   */
+  losing: { key: string; facts: unknown };
   /** The first line, when what is confirmed is not a plain delete. */
   opening?: string;
   /** What confirming does, after "To really". `delete it` when left out. */
@@ -87,9 +94,13 @@ export function requireConfirmation(request: ConfirmationRequest): ConfirmationO
   }
 
   const echoSatisfied = confirmName === undefined || input.confirm_name !== undefined;
-  if (input.confirm && echoSatisfied) {
+  const { key, facts } = request.losing;
+  const changed = previewChanged(key, facts);
+  if (input.confirm && echoSatisfied && !changed) {
+    forgetPreview(key);
     return { confirmed: true, lines: [] };
   }
+  rememberPreview(key, facts);
 
   const retry =
     confirmName === undefined
@@ -97,6 +108,9 @@ export function requireConfirmation(request: ConfirmationRequest): ConfirmationO
       : `  confirm: true, confirm_name: "${confirmName}"`;
 
   const lines = [
+    ...(input.confirm && echoSatisfied
+      ? ['The budget changed since this was last shown, so nothing was done. This is how it is now.', '']
+      : []),
     request.opening ?? 'Nothing was deleted. Review what this would destroy:',
     `  ${subject}`,
     ...losses,

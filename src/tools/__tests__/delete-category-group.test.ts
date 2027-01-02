@@ -5,6 +5,11 @@ vi.mock('@actual-app/api', () => ({
   getCategoryGroups: vi.fn(),
   getCategories: vi.fn(),
   deleteCategoryGroup: vi.fn(),
+  runQuery: vi.fn().mockResolvedValue({ data: [] }),
+  q: () => {
+    const query = { filter: () => query, select: () => query, options: () => query };
+    return query;
+  },
   sync: vi.fn().mockResolvedValue(undefined),
   utils: {
     amountToInteger: (a: number) => Math.round(a * 100),

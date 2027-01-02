@@ -72,6 +72,7 @@ export async function deleteRuleGuarded(
   const described = describeRule(rule, names);
 
   const confirmation = requireConfirmation({
+    losing: { key: `rule ${input.rule_id}`, facts: [rule.stage, rule.conditions, rule.actions] },
     subject: `Rule: ${input.rule_id}`,
     // Two spaces deeper than `get_rules` prints them, so the rule sits under
     // the line naming it. The text itself is the same text.

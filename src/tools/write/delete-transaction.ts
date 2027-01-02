@@ -209,6 +209,10 @@ export async function deleteTransactionGuarded(
   }
 
   const confirmation = requireConfirmation({
+    losing: {
+      key: `transaction ${input.transaction_id}`,
+      facts: [found.date, found.amount, found.account, sides.map((row) => [row.id, row.amount]).sort()],
+    },
     subject: `Transaction: ${input.transaction_id}`,
     losses: details,
     input,

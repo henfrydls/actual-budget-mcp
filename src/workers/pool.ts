@@ -4,6 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { Client, SdkErrorCode } from '@modelcontextprotocol/client';
 import { readEnv } from '../utils/env.js';
 import { withoutCredentials } from '../utils/redact.js';
+import { WAITED_META } from '../utils/fresh-writes.js';
 import { effectiveDataDir } from '../utils/data-dir-lock.js';
 import { unsafeBudgetId } from '../utils/budgets.js';
 import { WORKER_LOGGER, tidyCheck, tidyName, type BudgetReport } from './report.js';
@@ -115,6 +116,10 @@ export interface ToolCall {
   arguments?: Record<string, unknown>;
   /** Whether repeating it is free, which decides what happens if a worker dies. */
   readOnly: boolean;
+  /** Aborted when the client gives up on the call. */
+  signal?: AbortSignal;
+  /** When it reached this server, before waiting for a worker. */
+  arrived?: number;
 }
 
 export interface ToolReply {
@@ -285,6 +290,7 @@ export class WorkerPool {
   async call(budgetId: string, call: ToolCall): Promise<ToolReply> {
     if (this.stopped) return text('This server is shutting down and did not run that.');
 
+    call = { ...call, arrived: call.arrived ?? Date.now() };
     let worker: { worker: Worker } | { refusal: ToolReply };
     try {
       worker = await this.waitingFor(budgetId);
@@ -300,6 +306,10 @@ export class WorkerPool {
     if ('refusal' in worker) return worker.refusal;
 
     try {
+      // Nothing was sent, and the client has told the model that it failed.
+      if (!call.readOnly && call.signal?.aborted) {
+        return text('The call was cancelled before it started. Nothing was read or written.');
+      }
       return await this.dispatch(worker.worker, call, true);
     } finally {
       // Claimed in `waitingFor`, released here: a worker is spoken for from
@@ -570,7 +580,13 @@ export class WorkerPool {
     if (!call.readOnly) worker.unfinishedWrites += 1;
     try {
       const reply = (await worker.client.callTool(
-        { name: call.name, arguments: call.arguments ?? {} },
+        {
+          name: call.name,
+          arguments: call.arguments ?? {},
+          ...(call.readOnly || call.arrived === undefined
+            ? {}
+            : { _meta: { [WAITED_META]: Date.now() - call.arrived } }),
+        },
         options,
       )) as ToolReply;
       if (!call.readOnly) worker.unfinishedWrites -= 1;

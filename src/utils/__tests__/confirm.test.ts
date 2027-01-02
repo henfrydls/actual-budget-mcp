@@ -5,6 +5,7 @@ describe('requireConfirmation', () => {
   const base = {
     subject: 'Category "Groceries"',
     losses: ['  Transactions: 12'],
+    losing: { key: 'category g1', facts: { total: 12 } },
     input: {},
   };
 

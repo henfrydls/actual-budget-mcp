@@ -290,7 +290,12 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
   const list = (title: string, items: string[]) =>
     items.length === 0 ? [] : [title, ...listed(items).map((item) => `  ${item}`)];
 
+  const idsOf = (items: Array<{ id: string }>) => items.map((item) => item.id).sort();
   const confirmation = requireConfirmation({
+    losing: {
+      key: `merge ${from.id} ${to.id}`,
+      facts: { moved, rules: idsOf(moving), schedules: idsOf(schedules) },
+    },
     opening: `Merge payee ${goes} into ${stays}. Nothing was changed yet.`,
     subject: `${goes} goes away and ${stays} stays. This cannot be undone.`,
     losses: [

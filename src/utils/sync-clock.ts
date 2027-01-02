@@ -25,6 +25,10 @@ import { alreadyDescribed } from './errors.js';
  */
 
 let lastGood: number | undefined;
+/** When the last sync that worked began: what it is sure to have brought is older. */
+let lastGoodStart: number | undefined;
+/** The sync the engine is running now. Another one asked for meanwhile joins it. */
+let running: { startedAt: number; done: Promise<unknown> } | undefined;
 let lastTrouble: { at: number; error: unknown } | undefined;
 
 /** Record a sync that worked, which also clears any recorded failure. */
@@ -46,9 +50,16 @@ export function lastFailedSync(): { at: number; error: unknown } | undefined {
   return lastTrouble;
 }
 
+/** Whether a sync that began at this time or later has finished, and worked. */
+export function syncedSince(at: number): boolean {
+  return lastGoodStart !== undefined && lastGoodStart >= at;
+}
+
 /** For tests: forget everything, as if the process had just started. */
 export function resetSyncClock(): void {
   lastGood = undefined;
+  lastGoodStart = undefined;
+  running = undefined;
   lastTrouble = undefined;
 }
 
@@ -62,6 +73,8 @@ export interface SyncOutcome {
   reauthenticated?: boolean;
   /** Why signing in again did not happen or did not work. */
   recovery?: Reauthentication;
+  /** It had not finished when the wait ended, and it goes on. */
+  unfinished?: boolean;
 }
 
 /**
@@ -84,6 +97,14 @@ export interface SyncOutcome {
  * scheduled inside the handler's own context.
  */
 export interface SyncScope {
+  /** When the call arrived, which decides how long its push can be waited for. */
+  arrived?: number;
+  /** Whether it pushed, which a call that ended up writing nothing does not. */
+  pushed?: boolean;
+  /** What the sync before the write did. */
+  pulled?: SyncOutcome;
+  /** Whether the push was still going on when the wait for it ended. */
+  unfinished?: boolean;
   /** The push after a write that failed, if one did. */
   failure?: unknown;
   /** Whether that push had to sign in again first. */
@@ -109,13 +130,20 @@ export function currentSyncScope(): SyncScope | undefined {
 }
 
 async function attempt(): Promise<SyncOutcome> {
+  const startedAt = running?.startedAt ?? Date.now();
+  const done = api.sync();
+  const mine = { startedAt, done };
+  running = mine;
   try {
-    await api.sync();
+    await done;
   } catch (error) {
     markFailedSync(error);
     return { ok: false, error };
+  } finally {
+    if (running === mine) running = undefined;
   }
   markGoodSync();
+  lastGoodStart = Math.max(lastGoodStart ?? 0, startedAt);
 
   // The budget currency, re-read here for the same reason the clock is kept
   // here: this is the one place every sync passes through. It decides how
@@ -170,10 +198,65 @@ async function attempt(): Promise<SyncOutcome> {
  * `SyncScope`, which is where the answer to "did this call reach the server"
  * is kept.
  */
-export async function syncNow(options: { pulling?: boolean } = {}): Promise<SyncOutcome> {
-  const outcome = await signInAndSync();
+export async function syncNow(
+  options: { pulling?: boolean; waitMs?: number } = {},
+): Promise<SyncOutcome> {
+  const arrived = scopes.getStore()?.arrived;
+  const left = arrived === undefined ? PUSH_WAIT_MS : arrived + ANSWER_BY_MS - Date.now();
+  const outcome = await waitAtMost(
+    options.waitMs ?? Math.max(1_000, Math.min(PUSH_WAIT_MS, left)),
+    signInAndSync(),
+  );
   if (options.pulling !== true) record(outcome);
   return outcome;
+}
+
+/**
+ * How long a sync is waited for, in milliseconds.
+ *
+ * A server that took the connection and did not answer held a write for longer
+ * than the minute an MCP client waits. The model was told that it failed, called
+ * again, and a delta was applied twice. The sync goes on after this.
+ */
+const PUSH_WAIT_MS = 20_000;
+
+/** When a write has to have answered, counted from its arrival. */
+const ANSWER_BY_MS = 55_000;
+
+async function waitAtMost(ms: number, sync: Promise<SyncOutcome>): Promise<SyncOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<SyncOutcome>((resolve) => {
+    timer = setTimeout(() => {
+      const error = new Error(
+        `the Actual server did not answer within ${Math.round(ms / 1000)} seconds`,
+      );
+      // A sync that finishes later clears this.
+      markFailedSync(error);
+      resolve({ ok: false, error, unfinished: true });
+    }, ms);
+  });
+  try {
+    return await Promise.race([sync, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Bring the server's changes, from now and not from a sync already under way.
+ *
+ * One that began earlier may have asked before the change was there, and the
+ * engine answers a second request with the one it is running.
+ */
+export async function pullFresh(waitMs: number): Promise<SyncOutcome> {
+  const before = running?.done;
+  return await waitAtMost(
+    waitMs,
+    (async () => {
+      await before?.catch(() => undefined);
+      return await signInAndSync();
+    })(),
+  );
 }
 
 async function signInAndSync(): Promise<SyncOutcome> {
@@ -208,7 +291,9 @@ async function signInAndSync(): Promise<SyncOutcome> {
 function record(outcome: SyncOutcome): void {
   const scope = scopes.getStore();
   if (scope === undefined) return;
+  scope.pushed = true;
   scope.failure = outcome.ok ? undefined : outcome.error;
+  scope.unfinished = outcome.unfinished === true;
   scope.recovery = outcome.recovery;
   scope.reauthenticated = outcome.reauthenticated === true;
 }

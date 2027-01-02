@@ -6,6 +6,9 @@ import { alreadyDescribed, describeError } from '../../utils/errors.js';
 import { syncNow } from '../../utils/sync-clock.js';
 import { withoutCredentials } from '../../utils/redact.js';
 
+/** A budget that was behind has a lot to send, and nothing here is applied twice. */
+const REPAIR_WAIT_MS = 10 * 60_000;
+
 /**
  * Rebuild the local sync state, then sync.
  *
@@ -110,7 +113,7 @@ export async function repairSyncState(): Promise<string[]> {
   // caller has to hear that rather than read "completed... synced with the
   // server" with a caveat underneath. The advice that comes with the notice
   // would be wrong here too: repairing twice writes nothing twice.
-  const verified = await syncNow();
+  const verified = await syncNow({ waitMs: REPAIR_WAIT_MS });
   if (!verified.ok) {
     throw alreadyDescribed(
       'The local sync state was rebuilt, but the sync that checks it against the server ' +

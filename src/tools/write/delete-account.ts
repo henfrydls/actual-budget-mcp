@@ -67,6 +67,7 @@ export async function deleteAccountGuarded(
   // back) live in the shared helper so every destructive tool enforces them
   // the same way.
   const confirmation = requireConfirmation({
+    losing: { key: `account ${accountId}`, facts: { balance, count } },
     subject: `Account:      ${account.name}`,
     losses: [
       `  Balance:      ${formatMoney(balance)}`,

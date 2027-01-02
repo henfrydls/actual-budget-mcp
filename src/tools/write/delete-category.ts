@@ -59,6 +59,7 @@ export async function deleteCategoryGuarded(
     parts === 0 ? '' : parts === total ? ', all of them parts of splits' : `, ${parts} of them parts of splits`;
 
   const confirmation = requireConfirmation({
+    losing: { key: `category ${categoryId}`, facts: { total, parts, transferId } },
     subject: `Category: ${catName}`,
     losses: [
       `  Transactions: ${total}${inSplits}${
