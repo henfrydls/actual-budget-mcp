@@ -6,6 +6,7 @@
 [![Glama score](https://glama.ai/mcp/servers/henfrydls/actual-budget-mcp/badges/score.svg)](https://glama.ai/mcp/servers/henfrydls/actual-budget-mcp)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/henfrydls/actual-budget-mcp)
 [![Listed on MCP Market](https://img.shields.io/badge/MCP%20Market-listed-0f6b5c)](https://mcp.market/server/henfrydls-actual-budget-mcp)
+[![Actual Budget on MCP.so](https://mcp.so/api/badge/server/actual-budget-mcp.svg)](https://mcp.so/servers/actual-budget-mcp)
 
 Talk to your budget. An MCP server that connects [Actual Budget](https://actualbudget.org/) to Claude and any other MCP client. Ask where the money went, get real analysis back, and let it write without holding your breath.
 
