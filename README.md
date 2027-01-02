@@ -138,6 +138,27 @@ looking anywhere else.
 claude mcp add actual-budget-mcp -e ACTUAL_SERVER_URL=http://localhost:5006 -e ACTUAL_PASSWORD=your-password -e ACTUAL_BUDGET_ID=your-budget-id -- npx -y actual-budget-mcp
 ```
 
+#### If you open folders you do not trust
+
+Claude Code starts the server in the folder you have open, and `npx` reads the
+`.npmrc` and the `node_modules` of that folder, so a project can change what it
+runs. To avoid that, install the server once, from your home folder, and add it
+by its name:
+
+```bash
+npm install -g actual-budget-mcp@0.14.2
+claude mcp add actual-budget-mcp -e ACTUAL_SERVER_URL=http://localhost:5006 -e ACTUAL_PASSWORD=your-password -e ACTUAL_BUDGET_ID=your-budget-id -- actual-budget-mcp
+```
+
+If you had already added it with `npx`, remove that one first with
+`claude mcp remove actual-budget-mcp`. To update, run the first command with the
+new version.
+
+This is tested on Linux. On Windows, a name without its folder can be looked up
+in the open folder first, so use the full path to `node.exe` and to
+`actual-budget-mcp\dist\index.js` inside the folder that `npm root -g` prints.
+That comes from the documentation and has not been tested.
+
 ### Option 3: Claude Desktop (edit the config file)
 
 Add this to your `claude_desktop_config.json`:

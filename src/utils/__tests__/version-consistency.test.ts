@@ -83,4 +83,15 @@ describe('the version is the same everywhere', () => {
       expect(token!.isSecret, 'the session token is not marked secret').toBe(true);
     }
   });
+
+  it('the README installs this version where it names one', () => {
+    const readme = readFileSync(
+      fileURLToPath(new URL('../../../README.md', import.meta.url)),
+      'utf8',
+    );
+    const named = [...readme.matchAll(/actual-budget-mcp@(\d[\w.-]*)/g)].map((match) => match[1]);
+
+    expect(named.length, 'the README names no version to install').toBeGreaterThan(0);
+    expect(new Set(named)).toEqual(new Set([expected]));
+  });
 });
