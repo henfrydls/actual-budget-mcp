@@ -13,8 +13,8 @@ import { transactionsQuery } from '../../utils/transaction-query.js';
  *
  * "What bills are coming up this month" and "did the rent go out" are two of
  * the most ordinary questions about a budget, and the answer lived only in
- * the app. Reading is the whole of this tool: creating and changing a
- * schedule is a separate decision and a separate issue.
+ * the app. Reading is the whole of this tool: `save_schedule` is the one that
+ * creates and changes them.
  *
  * Measured against the engine, because the shapes are not uniform:
  *
@@ -31,8 +31,9 @@ import { transactionsQuery } from '../../utils/transaction-query.js';
  * schedule's last occurrence, and a schedule with nothing in that window
  * says so rather than claiming it never posted.
  */
-interface ScheduleRow {
+export interface ScheduleRow {
   id: string;
+  rule?: string | null;
   name?: string | null;
   next_date?: string | null;
   completed?: boolean;
@@ -97,7 +98,7 @@ function paidFrom(row: ScheduleRow, op: string | undefined): string | undefined 
   return daysBefore(next, EARLY_DAYS);
 }
 
-function amountOf(row: ScheduleRow): string {
+export function amountOf(row: Pick<ScheduleRow, 'amount' | 'amountOp'>): string {
   const amount = row.amount;
   if (amount === null || amount === undefined) return '(no amount)';
   if (typeof amount === 'number') {
@@ -118,7 +119,7 @@ function amountOf(row: ScheduleRow): string {
  * all of that for #182, and a recurrence it will not describe is printed as
  * the config it is rather than described from the half that parses.
  */
-function everyOf(row: ScheduleRow): string | undefined {
+export function everyOf(row: Pick<ScheduleRow, 'date'>): string | undefined {
   const date = row.date;
   if (date === null || date === undefined) return undefined;
   if (typeof date === 'string') return 'once';
@@ -129,7 +130,7 @@ export function registerGetSchedules(server: Registrar): void {
   server.tool(
     'get_schedules',
     "List the budget's schedules: what is due next, how much, from which account, and " +
-      'whether the last one posted. Read-only; creating and changing schedules is not here.',
+      'whether the last one posted.',
     {},
     { title: 'List schedules', readOnlyHint: true },
     async () => {

@@ -58,6 +58,7 @@ import { registerGetRules } from './read/get-rules.js';
 import { registerCreateRule } from './write/create-rule.js';
 import { registerUpdateRule } from './write/update-rule.js';
 import { registerDeleteRule } from './write/delete-rule.js';
+import { registerSaveSchedule } from './write/save-schedule.js';
 import { withReadSync } from '../utils/read-sync.js';
 import { withWriteNotice } from '../utils/write-notice.js';
 import { withCurrentCurrency } from '../utils/currency.js';
@@ -221,4 +222,7 @@ export function registerAllTools(
   registerCreateRule(server);
   registerUpdateRule(server);
   registerDeleteRule(server);
+
+  // Schedules: one tool creates and changes them (#297)
+  registerSaveSchedule(server);
 }

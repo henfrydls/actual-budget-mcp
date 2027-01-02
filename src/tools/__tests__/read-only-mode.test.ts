@@ -57,7 +57,7 @@ describe('read-only mode hides write tools from discovery', () => {
     expect(names).toContain('create_transactions');
     expect(names).toContain('hold_for_next_month');
     expect(names).toContain('set_category_carryover');
-    expect(names.length).toBe(45);
+    expect(names.length).toBe(46);
   });
 
   it('does not register write tools when read-only', () => {

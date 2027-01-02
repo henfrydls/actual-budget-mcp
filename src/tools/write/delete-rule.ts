@@ -96,7 +96,16 @@ export async function deleteRuleGuarded(
   await syncNow();
 
   if (!result) {
-    return { deleted: false, lines: [`Rule ${input.rule_id} could not be deleted.`] };
+    const linked = rule.actions.some((a) => (a as { op: string }).op === 'link-schedule');
+    return {
+      deleted: false,
+      lines: [
+        `Rule ${input.rule_id} could not be deleted.` +
+          (linked
+            ? ' It belongs to a schedule. To finish that one, use save_schedule with finished: true.'
+            : ''),
+      ],
+    };
   }
   return { deleted: true, lines: [`Rule ${input.rule_id} deleted.`] };
 }
