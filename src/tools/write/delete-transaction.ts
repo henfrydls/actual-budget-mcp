@@ -14,6 +14,35 @@ export interface DeleteTransactionInput {
   confirm?: boolean;
 }
 
+interface FarSide {
+  id: string;
+  date: string;
+  amount: number;
+  account: string;
+  is_child: boolean;
+}
+
+/**
+ * The rows on the other side of this one, when it is a transfer.
+ *
+ * Actual deletes them along with it. A split can have a transfer on any of its
+ * parts, and deleting the split deletes the parts.
+ */
+async function farSides(id: string): Promise<FarSide[]> {
+  const ask = async (filter: Record<string, unknown>) =>
+    (
+      (await api.runQuery(
+        transactionsQuery('all')
+          .filter(filter)
+          .select(['id', 'date', 'amount', 'account', 'is_child', 'transfer_id']) as never,
+      )) as { data: Array<FarSide & { transfer_id: string | null }> }
+    ).data;
+  const linked = (await ask({ $or: [{ id }, { parent_id: id }] }))
+    .map((row) => row.transfer_id)
+    .filter((other): other is string => other !== null);
+  return linked.length === 0 ? [] : await ask({ id: { $oneof: linked } });
+}
+
 /**
  * Delete a transaction, behind the shared confirmation guard.
  *
@@ -147,6 +176,35 @@ export async function deleteTransactionGuarded(
       `Deleting it moves the account balance by ${formatMoney(-Number(found.amount))},`,
       'and leaves the parent stating a total its parts no longer add up to,',
       'flagged as a split error until the parent is corrected or deleted too.',
+    );
+  }
+
+  const sides = await farSides(input.transaction_id);
+  const describeSide = (row: FarSide) => {
+    const account = accounts.find((a) => a.id === row.account);
+    return (
+      `  ${row.date}  ${formatMoney(row.amount)}  ${account?.name ?? row.account}  ` +
+      `(id: ${row.id})`
+    );
+  };
+  const alsoDeleted = sides.filter((row) => !row.is_child);
+  if (alsoDeleted.length > 0) {
+    details.push(
+      '',
+      alsoDeleted.length === 1
+        ? 'This is a transfer, and its other side is also deleted:'
+        : 'This has several transfers in it, and their other sides are also deleted:',
+      ...alsoDeleted.map(describeSide),
+    );
+  }
+  // Measured: this one Actual leaves, because deleting it would break the split.
+  const unlinked = sides.filter((row) => row.is_child);
+  if (unlinked.length > 0) {
+    details.push(
+      '',
+      'This is a transfer, and its other side is part of a split. That part stays, without its',
+      'payee and no longer linked:',
+      ...unlinked.map(describeSide),
     );
   }
 

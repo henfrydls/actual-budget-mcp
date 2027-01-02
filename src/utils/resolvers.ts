@@ -8,8 +8,10 @@ import { ensureConnection } from '../connection.js';
  * another (e.g. "Savings" vs "Savings - Emergency Fund"). See #22/#27.
  */
 function matchByName<T>(items: T[], nameOrId: string, getName: (item: T) => string): T[] {
-  const lower = nameOrId.toLowerCase();
-  const exact = items.filter((item) => getName(item).toLowerCase() === lower);
+  const lower = nameOrId.trim().toLowerCase();
+  // Every name contains an empty one, so a blank would pick the only account.
+  if (lower === '') return [];
+  const exact = items.filter((item) => getName(item).trim().toLowerCase() === lower);
   if (exact.length > 0) return exact;
   return items.filter((item) => getName(item).toLowerCase().includes(lower));
 }

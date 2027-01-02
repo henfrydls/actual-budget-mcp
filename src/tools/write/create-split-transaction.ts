@@ -4,10 +4,17 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { amountToCents, formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
-import { resolveAccountId, resolveCategoryId } from '../../utils/resolvers.js';
+import { findPayeeIn, resolveAccountId, resolveCategoryId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
-import { mayHaveBeenApplied, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
-import { newWriteMarker, findByMarker, corroborateAbsence } from '../../utils/write-marker.js';
+import { needsChecking, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
+import {
+  newWriteMarker,
+  findByMarker,
+  findSavedRow,
+  findSavedParts,
+  corroborateAbsence,
+} from '../../utils/write-marker.js';
+import { byRule, changesMadeByRules, rowForComparison } from '../../utils/rule-changes.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import {
   findPossibleDuplicates,
@@ -65,6 +72,17 @@ export async function createSplitTransaction(
   const accountId = await resolveAccountId(input.account);
   const txnDate = resolveDate(input.date);
 
+  // Sent by name, Actual does not find the payee of the account and adds an
+  // ordinary one called the same. The row then reads like a transfer, and
+  // nothing arrives on the other side.
+  if (input.payee && findPayeeIn(await api.getPayees(), input.payee)?.transfer_acct) {
+    throw new Error(
+      `"${input.payee}" is one of your accounts, and this tool cannot make a transfer. Record ` +
+        'the part that goes to that account with create_transfer, and the rest on its own. ' +
+        'Nothing was created.',
+    );
+  }
+
   // The same check every other write uses, on the parent's total (#98).
   //
   // The total is what the bank shows and what a duplicate would repeat; the
@@ -116,15 +134,17 @@ export async function createSplitTransaction(
   const accounts = await api.getAccounts();
   const acct = accounts.find((a) => a.id === accountId);
   const acctName = acct?.name || accountId;
+  let added = false;
 
   try {
     await api.addTransactions(accountId, [parent as any], {
       learnCategories: false,
       runTransfers: false,
     });
+    added = true;
     await syncNow();
   } catch (error) {
-    if (!mayHaveBeenApplied(error)) throw error;
+    if (!needsChecking(error, added)) throw error;
     const { verdict, message } = await verifyFailedWrite(error, {
       action: 'The split transaction',
       whereToLook: `${acctName} on ${txnDate}`,
@@ -137,21 +157,44 @@ export async function createSplitTransaction(
     throw new WriteReportedError(message, verdict);
   }
 
+  // From the budget and not from the request: a rule can have changed it on the
+  // way in. Without the rows to read, what was asked for is all there is.
+  const saved = await findSavedRow(marker);
+  const parts = saved ? ((await findSavedParts([saved.id])) ?? []) : [];
+  const changes = saved
+    ? changesMadeByRules(
+        {
+          date: txnDate,
+          amountCents: totalCents,
+          payee: input.payee,
+          notes: input.notes,
+          cleared: input.cleared ?? false,
+        },
+        rowForComparison(saved, parts),
+      )
+    : {};
+
   const lines = [
     'Split transaction created:',
     `  Account:  ${acct?.name || accountId}`,
-    `  Date:     ${txnDate}`,
-    `  Total:    ${formatMoney(totalCents)}`,
+    `  Date:     ${saved?.date ?? txnDate}${byRule(changes.date)}`,
+    `  Total:    ${formatMoney(saved?.amount ?? totalCents)}${byRule(changes.amount)}`,
   ];
-  if (input.payee) lines.push(`  Payee:    ${input.payee}`);
-  if (input.notes) lines.push(`  Notes:    ${input.notes}`);
-  lines.push(`  Splits (${input.splits.length}):`);
-  input.splits.forEach((s, i) => {
+  const payee = changes.payee?.actual ?? input.payee;
+  if (payee) lines.push(`  Payee:    ${payee}${byRule(changes.payee)}`);
+  const notes = changes.notes?.actual ?? input.notes;
+  if (notes) lines.push(`  Notes:    ${notes}${byRule(changes.notes)}`);
+  if (changes.cleared) lines.push(`  Cleared:  ${changes.cleared.actual}${byRule(changes.cleared)}`);
+  const shown =
+    parts.length > 0
+      ? parts.map((p) => ({ name: p.categoryName ?? 'no category', amount: p.amount, notes: p.notes }))
+      : input.splits.map((s, i) => ({ name: s.category, amount: splitCents[i], notes: s.notes }));
+  lines.push(`  Splits (${shown.length}):`);
+  for (const part of shown) {
     lines.push(
-      `    - ${s.category}: ${formatMoney(splitCents[i])}` +
-        (s.notes ? ` (${s.notes})` : ''),
+      `    - ${part.name}: ${formatMoney(part.amount)}` + (part.notes ? ` (${part.notes})` : ''),
     );
-  });
+  }
 
   return lines;
 }
@@ -181,7 +224,10 @@ export function registerCreateSplitTransaction(server: Registrar): void {
             category: z.string().describe('Category name or ID'),
             amount: z
               .number()
-              .describe('Split amount (same sign as the total). Human amounts, not cents.'),
+              .describe(
+                'Split amount, with the sign of the total unless it is a refund or a discount. ' +
+                  'Human amounts, not cents.',
+              ),
             notes: z.string().optional().describe('Notes for this split'),
           }).meta({ additionalProperties: false }),
         )

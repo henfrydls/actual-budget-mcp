@@ -4,7 +4,7 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { amountToCents, centsToAmount, formatMoney } from '../../utils/money.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
-import { resolveDate, formatDate } from '../../utils/dates.js';
+import { resolveDate } from '../../utils/dates.js';
 import { createTransaction } from './create-transaction.js';
 import { pullBeforeReading, isDuplicatePreview } from '../../utils/duplicate-check.js';
 import { rowsDatedAfterToday, describeFutureRows } from '../../utils/future-dated.js';
@@ -113,17 +113,6 @@ export async function reconcileCurrencyResidual(input: ReconcileResidualInput): 
   const accountId = await resolveAccountId(input.account);
 
   const txnDate = resolveDate(input.date);
-
-  // `resolveDate` only checks the shape, so an impossible day reaches here
-  // looking like an ordinary date. Reject it as what it is: saying "that is in
-  // the future" about 2026-09-31 is misleading, and 2026-02-30 would otherwise
-  // be written and counted in the balance as though it were a real day.
-  const asDate = new Date(`${txnDate}T00:00:00`);
-  if (Number.isNaN(asDate.getTime()) || formatDate(asDate) !== txnDate) {
-    throw new Error(
-      `"${txnDate}" is not a real calendar date, so nothing was booked. Use YYYY-MM-DD.`,
-    );
-  }
 
   // An adjustment dated ahead cannot do what this tool is for. The promise is
   // "bring the account to the balance the bank reports"; a row that takes

@@ -735,6 +735,9 @@ async function writeBatch(
     else partsByParent.set(part.parentId, [part]);
   }
 
+  // The rows are in the budget by now, so a failure from here on is said in the
+  // reply. Thrown, it reads as a batch that did not arrive.
+  const uncorrected: Array<{ row: ResolvedRow; message: string }> = [];
   for (const row of written) {
     if (!row.categoryId) continue;
     const actual = saved?.get(row.marker);
@@ -766,10 +769,14 @@ async function writeBatch(
       continue;
     }
     if (actual.category !== row.categoryId) {
-      await updatePreservingChildAmount(row.marker, {
-        category: row.categoryId,
-        amount: actual.amount,
-      });
+      try {
+        await updatePreservingChildAmount(row.marker, {
+          category: row.categoryId,
+          amount: actual.amount,
+        });
+      } catch (error) {
+        uncorrected.push({ row, message: describeError(error) });
+      }
     }
   }
 
@@ -790,12 +797,12 @@ async function writeBatch(
   const lines: string[] = [];
   const counts: string[] = [];
   for (const [accountId, name] of names) {
-    const rows = await api.getTransactions(
-      accountId,
-      '1900-01-01',
-      '2999-12-31',
-    );
     const was = before.get(accountId) ?? 0;
+    const rows = await api.getTransactions(accountId, '1900-01-01', '2999-12-31').catch(() => null);
+    if (rows === null) {
+      counts.push(`  ${name}: ${was} -> could not be read`);
+      continue;
+    }
     // An account that only ever received counterparts, and received none
     // because the batch stopped first, has nothing to report: listing it
     // unchanged would read as though something had been attempted there.
@@ -823,6 +830,14 @@ async function writeBatch(
     'Transactions on each account, before and after:',
     ...counts,
   );
+  if (uncorrected.length > 0) {
+    lines.push(
+      '',
+      'These rows were saved, but the category you asked for could not be put back on them. Do ' +
+        'not send them again, set it with recategorize_transaction:',
+      ...uncorrected.map(({ row, message }) => `  row ${row.index + 1} (id: ${row.marker}): ${message}`),
+    );
+  }
   lines.push(...describeAllowed(allowed, written));
   lines.push(...describeTransfers(written, saved, partsByParent, accounts, clearedStates));
   lines.push(...describeRuleChanges(written, saved, partsByParent));
@@ -947,7 +962,7 @@ function describeTransfers(
     if (counted.length > 0) {
       lines.push(
         '',
-        `The category on ${counted.length === 1 ? 'that row counts' : 'those rows counts'} where ` +
+        `The category on ${counted.length === 1 ? 'that row counts' : 'those rows count'} where ` +
           'you asked for it, since that side is in your budget.',
       );
     }

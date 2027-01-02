@@ -296,7 +296,7 @@ describe('reconcile_currency_residual: what #88 added', () => {
         category: 'Cashback',
         date: '2026-09-31',
       }),
-    ).rejects.toThrow(/not a real calendar date/);
+    ).rejects.toThrow(/is not a day that exists/);
 
     await expect(
       reconcileCurrencyResidual({
@@ -305,7 +305,7 @@ describe('reconcile_currency_residual: what #88 added', () => {
         category: 'Cashback',
         date: '2026-02-30',
       }),
-    ).rejects.toThrow(/not a real calendar date/);
+    ).rejects.toThrow(/is not a day that exists/);
 
     expect(api.addTransactions).not.toHaveBeenCalled();
   });

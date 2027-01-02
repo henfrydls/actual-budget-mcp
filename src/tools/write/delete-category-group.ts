@@ -6,6 +6,7 @@ import { resolveCategoryId, resolveCategoryGroupId } from '../../utils/resolvers
 import { describeError } from '../../utils/errors.js';
 import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
+import { queueBudgetWrite } from '../../utils/budget-writes.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
 export interface DeleteCategoryGroupInput {
@@ -55,6 +56,13 @@ export async function deleteCategoryGroupGuarded(
   const transferId =
     input.transfer_to === undefined ? undefined : await resolveCategoryId(input.transfer_to);
   const transferCat = categories.find((c) => c.id === transferId);
+  // It goes with the rest of the group, and Actual does not check it.
+  if (inGroup.some((c) => c.id === transferId)) {
+    throw new Error(
+      `transfer_to is "${transferCat?.name}", which is in "${groupName}" and would be deleted ` +
+        'with it. Pass a category of another group. Nothing was deleted.',
+    );
+  }
 
   const confirmation = requireConfirmation({
     subject: `Category group: ${groupName}`,
@@ -121,8 +129,8 @@ export function registerDeleteCategoryGroup(server: Registrar): void {
       // `deleteCategoryGroup(groupId, transferId)` moves the transactions of
       // every category in the group to another one, so it writes to the
       // transactions table (#111). Neither audit listed it; the guard over the
-      // directory did.
-      queueTransactionWrite(async () => {
+      // directory did. It moves the budgeted amounts too.
+      queueTransactionWrite(() => queueBudgetWrite(async () => {
       try {
         return deletionReply(await deleteCategoryGroupGuarded(input));
       } catch (error) {
@@ -131,7 +139,7 @@ export function registerDeleteCategoryGroup(server: Registrar): void {
           isError: true,
         };
       }
-      },
+      }),
     ),
   );
 }

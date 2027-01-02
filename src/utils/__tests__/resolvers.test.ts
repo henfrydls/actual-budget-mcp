@@ -17,7 +17,7 @@ vi.mock('../../connection.js', () => ({
 }));
 
 import * as api from '@actual-app/api';
-import { resolveAccountId, resolveCategoryId, resolveCategoryGroupId, resolvePayeeId, findPayeeIn } from '../resolvers.js';
+import { resolveAccountId, resolveAccountIn, resolveCategoryId, resolveCategoryGroupId, resolvePayeeId, findPayeeIn } from '../resolvers.js';
 
 describe('resolveAccountId', () => {
   beforeEach(() => {
@@ -210,6 +210,32 @@ describe('resolvePayeeId', () => {
       expect(e.message).toContain('DGII');
       expect(e.message).not.toContain('Transfer');
     }
+  });
+});
+
+describe('a blank name', () => {
+  // Every name contains an empty one, so the only account, category, group or
+  // payee was chosen by a name that was never given.
+  beforeEach(() => {
+    vi.mocked(api.getAccounts).mockResolvedValue([{ id: 'a1', name: 'Checking' }] as never);
+    vi.mocked(api.getCategories).mockResolvedValue([
+      { id: 'c1', name: 'Food', group_id: 'g1' },
+    ] as never);
+    vi.mocked(api.getCategoryGroups).mockResolvedValue([{ id: 'g1', name: 'Living' }] as never);
+    vi.mocked(api.getPayees).mockResolvedValue([{ id: 'p1', name: 'Shop' }] as never);
+  });
+
+  it.each(['', '  ', '\t'])('chooses nothing for %j', async (name) => {
+    await expect(resolveAccountId(name)).rejects.toThrow(/No account found/);
+    await expect(resolveCategoryId(name)).rejects.toThrow(/No category found/);
+    await expect(resolveCategoryGroupId(name)).rejects.toThrow(/No category group found/);
+    await expect(resolvePayeeId(name)).rejects.toThrow(/No payee found/);
+    expect(() => resolveAccountIn([{ id: 'a1', name: 'Checking' }], name)).toThrow(/No account/);
+  });
+
+  it('ignores the spaces around a name', async () => {
+    expect(await resolveAccountId(' checking ')).toBe('a1');
+    expect(await resolveCategoryId(' Food')).toBe('c1');
   });
 });
 

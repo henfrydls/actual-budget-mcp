@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fakeQ } from './fake-query.js';
 
 vi.mock('@actual-app/api', () => ({
   default: {},
   getCategories: vi.fn(),
-  getTransactions: vi.fn(),
-  getAccounts: vi.fn(),
+  runQuery: vi.fn(),
+  q: (table: string) => fakeQ(table),
   deleteCategory: vi.fn(),
   sync: vi.fn().mockResolvedValue(undefined),
   utils: {
@@ -25,13 +26,12 @@ describe('deleteCategoryGuarded (destructive: budget and rollover are lost)', ()
     vi.mocked(api.getCategories).mockReset().mockResolvedValue([
       { id: 'c1', name: 'Groceries', group_id: 'g1', hidden: false },
     ] as never);
-    vi.mocked(api.getAccounts).mockReset().mockResolvedValue([
-      { id: 'a1', name: 'Checking', closed: false },
-    ] as never);
-    vi.mocked(api.getTransactions).mockReset().mockResolvedValue([
-      { id: 't1', category: 'c1' },
-      { id: 't2', category: 'c1' },
-    ] as never);
+    vi.mocked(api.runQuery).mockReset().mockResolvedValue({
+      data: [
+        { id: 't1', is_child: false },
+        { id: 't2', is_child: false },
+      ],
+    } as never);
     vi.mocked(api.deleteCategory).mockReset().mockResolvedValue(undefined as never);
   });
 

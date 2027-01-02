@@ -289,6 +289,39 @@ export function describeCounterpartClash(
 }
 
 /**
+ * Say that the account the money leaves already has this payment.
+ *
+ * The way out is to turn that row into the transfer, which keeps what the bank
+ * brought with it. `transferPayeeId` is the payee that stands for the other
+ * account.
+ */
+export function describeSourceClash(
+  existing: ExistingTransaction[],
+  accountName: string,
+  transferPayeeId: string,
+): string[] {
+  const one = existing.length === 1;
+  // Measured: setting the payee a row already has changes nothing, so Actual
+  // does not add the other side.
+  const named = existing.filter((t) => t.payeeId === transferPayeeId).length;
+  const same = `If ${one ? 'it is' : 'one of them is'} this same payment, `;
+  const makeIt = `call update_transaction with its id and payee: "${transferPayeeId}".`;
+  const remove = 'delete it with delete_transaction and call this again.';
+  const advice =
+    named === 0
+      ? `${same}make it the transfer: ${makeIt}`
+      : named === existing.length
+        ? `${same}${remove}`
+        : `${same}make it the transfer: ${makeIt} If it already has that payee, ${remove}`;
+  return describePossibleDuplicates(existing, accountName, [
+    `${one ? 'It is' : 'They are'} not part of a transfer, and creating one would take the same ` +
+      `amount out of ${accountName} again.`,
+    advice,
+    'If this is a different payment, call again with allow_duplicate: true.',
+  ]);
+}
+
+/**
  * Describe what was found, and how to go ahead anyway.
  *
  * A warning that only warns leaves the duplicate created, which is the harm.

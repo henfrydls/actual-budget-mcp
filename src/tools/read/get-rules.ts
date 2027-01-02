@@ -144,6 +144,15 @@ export async function getRules(input: GetRulesInput = {}): Promise<string> {
           'next import down with it, and none of that batch arrives.',
       ],
       [
+        'import-date',
+        'A rule that sets the date to something that is not one takes the next import ' +
+          'down with it, and none of that batch arrives.',
+      ],
+      [
+        'unreal-date',
+        'A rule that sets a date that does not exist saves it on every transaction it matches.',
+      ],
+      [
         'zero',
         'A rule holding nothing where a figure belongs sets every transaction it ' +
           'matches to zero.',

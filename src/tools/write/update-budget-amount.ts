@@ -57,6 +57,13 @@ import { syncNow } from '../../utils/sync-clock.js';
  * wins is unchanged, it is the order they arrived in.
  */
 
+/** The category as the month shows it. */
+function find(budget: BudgetMonth, id: string): BudgetMonthCategory | undefined {
+  return (budget.categoryGroups as BudgetMonthGroup[])
+    .flatMap((group) => group.categories ?? [])
+    .find((category) => category.id === id);
+}
+
 export function registerUpdateBudgetAmount(server: Registrar): void {
   server.tool(
     'update_budget_amount',
@@ -79,7 +86,7 @@ export function registerUpdateBudgetAmount(server: Registrar): void {
           'How to apply the amount. "absolute" (default) sets the budgeted figure. "delta" adds to it, which is what an ordinary adjustment is: putting more into an envelope rather than working out what the total should become.',
         ),
     },
-    { title: 'Set budgeted amount', readOnlyHint: false, idempotentHint: true },
+    { title: 'Set budgeted amount', readOnlyHint: false, idempotentHint: false },
     async ({ category, amount, month: monthInput, mode }) => {
       try {
         await ensureConnection();
@@ -93,37 +100,38 @@ export function registerUpdateBudgetAmount(server: Registrar): void {
         const run = async (): Promise<string> => {
         // Get old value
         const budget = (await api.getBudgetMonth(month)) as unknown as BudgetMonth;
-        let oldBudgeted: number | undefined;
-        let catName = category;
+        const before = find(budget, categoryId);
+        const catName = before?.name ?? category;
+        const previous = before?.budgeted;
 
-        for (const group of budget.categoryGroups as BudgetMonthGroup[]) {
-          if (!group.categories) continue;
-          const found = group.categories.find((c) => c.id === categoryId);
-          if (found) {
-            oldBudgeted = found.budgeted;
-            catName = found.name;
-            break;
-          }
-        }
-
-        if (isDelta && !Number.isFinite(oldBudgeted)) {
-          // An income category comes back with `budgeted` undefined, and one
-          // moved into a spending group with null. Adding to either gives NaN
-          // or silently treats it as zero, so a delta refuses rather than
-          // guessing what it was adding to. An absolute set is unchanged: it
-          // does not need to read anything.
+        // An income category comes back with `budgeted` undefined, and one
+        // moved into a spending group with null. Actual takes a figure for
+        // either without an error and shows none. In a tracking budget they do
+        // have one, so the figure is what is asked about and not the kind.
+        if (typeof previous !== 'number' || !Number.isFinite(previous)) {
           throw new Error(
-            `"${catName}" has no budgeted figure in ${month} to add to, so a delta has ` +
-              `nothing to start from. Income categories are not budgeted. Use mode ` +
-              `"absolute" if you mean to set a figure outright.`,
+            `"${catName}" has no budgeted figure in ${month}, so nothing was changed. Actual ` +
+              'does not budget income categories, except in a tracking budget.',
           );
         }
 
-        const previous = oldBudgeted ?? 0;
         const amountCents = isDelta ? previous + inputCents : inputCents;
 
         await api.setBudgetAmount(month, categoryId, amountCents);
         await syncNow();
+
+        // Read back: Actual gives no error for a figure it does not keep.
+        const after = find(
+          (await api.getBudgetMonth(month)) as unknown as BudgetMonth,
+          categoryId,
+        )?.budgeted;
+        if (after !== amountCents) {
+          throw new Error(
+            `${formatMoney(amountCents)} was sent for ${catName} in ${month}, and the budget ` +
+              `shows ${typeof after === 'number' ? formatMoney(after) : 'no figure'}. It was ` +
+              `${formatMoney(previous)} before. Check it in Actual before trying again.`,
+          );
+        }
 
         return [
           `Budget updated for ${catName} in ${month}:`,

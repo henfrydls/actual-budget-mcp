@@ -845,8 +845,8 @@ summing to -260.00 where the bank ends at -220.00. The adjustment was exactly
 the purchase, recorded a second time, in a category that calls it drift.
 
 It also refuses a date that does not exist, such as `2026-09-31` or
-`2026-02-30`, rather than calling it a future one. Other tools still accept an
-impossible date and store it verbatim; that is older than this and unchanged.
+`2026-02-30`, rather than calling it a future one. So does every other tool that
+takes a date, and `create_rule` and `update_rule` refuse to make a rule set one.
 
 It also syncs three times on the happy path: once before reading the balance,
 once inside the create it delegates to, and once to push. Two of those are
@@ -1194,9 +1194,9 @@ than one budget, so it is not counted here: see
 
 **update_transaction with `apply_rules`** - `apply_rules` (required): the id of a rule, or `all` | the transactions: `transaction_ids`, or `account` and/or `start_date` with `end_date` (optional) | `confirm` and `preview_code` (to apply). The first call shows what would change, up to 100 transactions, and gives a code. `confirm: true` with that code applies it, and if one of those transactions or the result has changed since, nothing is written and the preview comes back. It only writes payee, category, notes and cleared. Splits, transfers, reconciled transactions and the ones of a schedule are left as they are. So is any transaction where a rule would do something else, such as change the amount, add text to the notes or set one of your accounts as the payee, and the reply lists each of them with the reason. While a rule sets `payee_name` to a payee that does not exist, `all` calculates nothing and names the rule: Actual creates that payee just by working out the result
 
-**delete_transaction** - `transaction_id` (required) | `confirm` (optional): must be true to delete; without it the tool only previews
+**delete_transaction** - `transaction_id` (required) | `confirm` (optional): must be true to delete; without it the tool only previews. On a transfer, the preview names the row in the other account, which Actual deletes too
 
-**update_budget_amount** - `category` (required) | `amount` (required) | `month` (optional) | `mode` (optional): `absolute` (default) sets the budgeted figure, `delta` adds the amount to what is already there and may be negative. A delta is what an ordinary adjustment is: with rollover and spending in the way, setting an absolute figure means working out a number like 24,545.50 first, and nothing about that number shows it was computed wrongly.
+**update_budget_amount** - `category` (required) | `amount` (required) | `month` (optional) | `mode` (optional): `absolute` (default) sets the budgeted figure, `delta` adds the amount to what is already there and may be negative. A delta is what an ordinary adjustment is: with rollover and spending in the way, setting an absolute figure means working out a number like 24,545.50 first, and nothing about that number shows it was computed wrongly. Refuses a category with no budgeted figure, as income has outside a tracking budget.
 
 **transfer_between_categories** - `from` (required): category to take from | `to` (required): category to give to | `amount` (required): positive | `month` (optional, defaults to the current month). Refuses an income category at either end (Actual marks income per category, so one can sit in a spending group), a month that is not `YYYY-MM` with the month between 01 and 12, and moving a category to itself. Actual's own handler accepts all three and silently loses, destroys or invents money. Covering an overspent category is allowed and reported.
 
@@ -1206,9 +1206,9 @@ than one budget, so it is not counted here: see
 
 **recategorize_transaction** - `transaction_id` (required) | `category` (required)
 
-**create_transfer** - `from_account` (required) | `to_account` (required) | `amount` (required) | `date` (optional) | `notes` (optional) | `cleared` (optional, default true): marks both sides of the transfer, and the reply says how each one ended up | `allow_duplicate` (optional)
+**create_transfer** - `from_account` (required) | `to_account` (required) | `amount` (required) | `date` (optional) | `notes` (optional) | `cleared` (optional, default true): marks both sides of the transfer, and the reply says how each one ended up | `allow_duplicate` (optional). Refuses when that amount already left the source account within a day of the date without being a transfer, as an imported payment does, and says how to turn that row into the transfer
 
-**create_split_transaction** - `account` (required) | `amount` (required): total, must equal the sum of the splits | `splits` (required): two or more `{category, amount, notes}` | `payee`, `date`, `notes`, `cleared` (all optional)
+**create_split_transaction** - `account` (required) | `amount` (required): total, must equal the sum of the splits | `splits` (required): two or more `{category, amount, notes}` | `payee`, `date`, `notes`, `cleared` (all optional). Refuses one of your accounts as the payee: it cannot make a transfer. The reply shows what was saved, with any change a rule made
 
 **reconcile_currency_residual** - compares against every row up to today, and says how much of that figure is not marked cleared and what the adjustment would have been without it. `account` (required) | `category` (required): where to book the adjustment | `target_balance` (optional, defaults to 0) | `payee`, `notes` (optional) | `date` (optional, today or earlier; a future date is refused) | `allow_duplicate` (optional): book it even though a transaction of that amount is already on that day | `future_rows` (optional): `exclude` or `include`, whether the balance you gave already counts transactions dated after today
 

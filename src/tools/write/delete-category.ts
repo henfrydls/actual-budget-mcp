@@ -6,27 +6,15 @@ import { resolveCategoryId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
 import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
+import { queueBudgetWrite } from '../../utils/budget-writes.js';
+import { countWithCategory } from '../../utils/affected-transactions.js';
 import { syncNow } from '../../utils/sync-clock.js';
-
-const ALL_TIME_START = '1900-01-01';
-const ALL_TIME_END = '9999-12-31';
 
 export interface DeleteCategoryInput {
   category: string;
   transfer_to?: string;
   confirm?: boolean;
   confirm_name?: string;
-}
-
-/** Count how many transactions currently point at a category. */
-async function countTransactions(categoryId: string): Promise<number> {
-  const accounts = await api.getAccounts();
-  let total = 0;
-  for (const account of accounts) {
-    const txns = await api.getTransactions(account.id, ALL_TIME_START, ALL_TIME_END);
-    total += txns.filter((t) => t.category === categoryId).length;
-  }
-  return total;
 }
 
 /**
@@ -46,14 +34,25 @@ export async function deleteCategoryGuarded(
   const cat = categories.find((c) => c.id === categoryId);
   const catName = cat?.name || input.category;
 
-  const transferId = input.transfer_to ? await resolveCategoryId(input.transfer_to) : undefined;
+  const transferId = 
+    input.transfer_to === undefined ? undefined : await resolveCategoryId(input.transfer_to);
   const transferCat = transferId ? categories.find((c) => c.id === transferId) : undefined;
-  const affected = await countTransactions(categoryId);
+  // Neither Actual nor anything here compared the two, and moving them to the
+  // category that is going left them with none.
+  if (transferId === categoryId) {
+    throw new Error(
+      `transfer_to is "${catName}" itself, which is the category being deleted. Pass another ` +
+        'one. Nothing was deleted.',
+    );
+  }
+  const { total, parts } = await countWithCategory(categoryId);
+  const inSplits =
+    parts === 0 ? '' : parts === total ? ', all of them parts of splits' : `, ${parts} of them parts of splits`;
 
   const confirmation = requireConfirmation({
     subject: `Category: ${catName}`,
     losses: [
-      `  Transactions: ${affected}${
+      `  Transactions: ${total}${inSplits}${
         transferCat ? ` (moved to ${transferCat.name})` : ' (left uncategorised)'
       }`,
       '',
@@ -106,8 +105,9 @@ export function registerDeleteCategory(server: Registrar): void {
     { title: 'Delete category', readOnlyHint: false, destructiveHint: true },
     async input =>
       // With `transfer_to` this recategorises rows in bulk, which is a write
-      // to the transactions table (#111).
-      queueTransactionWrite(async () => {
+      // to the transactions table (#111). It also adds the budgeted amounts to
+      // the destination, which a delta running at the same time would undo.
+      queueTransactionWrite(() => queueBudgetWrite(async () => {
       try {
         return deletionReply(await deleteCategoryGuarded(input));
       } catch (error) {
@@ -116,7 +116,7 @@ export function registerDeleteCategory(server: Registrar): void {
           isError: true,
         };
       }
-      },
+      }),
     ),
   );
 }

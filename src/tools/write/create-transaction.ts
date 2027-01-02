@@ -6,7 +6,7 @@ import { amountToCents, formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
 import { resolveAccountId, resolveCategoryId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
-import { mayHaveBeenApplied, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
+import { needsChecking, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
 import {
   newWriteMarker,
   findByMarker,
@@ -201,12 +201,14 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   // that is not what the caller described, which is the part worth saying.
   let categoryFromRule: string | undefined;
   let splitByRule = false;
+  let added = false;
 
   try {
     await api.addTransactions(accountId, [transaction as any], {
       learnCategories: false,
       runTransfers: !!transferPayeeId,
     });
+    added = true;
 
     // One read, by the marker the write was labelled with rather than by "new
     // rows around this date". The old diff could reach another process's row
@@ -306,7 +308,7 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
     // category: the reply announced it as kept and then said it had not been.
     if (corrected) saved = (await findSavedRow(marker)) ?? saved;
   } catch (error) {
-    if (!mayHaveBeenApplied(error)) throw error;
+    if (!needsChecking(error, added)) throw error;
 
     // Actual can apply a write and fail afterwards, so "Error" does not mean
     // "it did not happen". Go and look before saying anything.

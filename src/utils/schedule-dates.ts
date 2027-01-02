@@ -34,14 +34,13 @@ export function isRecurrence(value: unknown): value is Recurrence {
   return typeof value === 'object' && value !== null && 'frequency' in value;
 }
 
-/** A day that exists: the engine takes 2027-02-31 and moves it. */
+/** The day, or what is wrong with it and in which field. */
 function realDay(input: string, field: string): string {
-  const day = resolveDate(input);
-  const [year, month, date] = day.split('-').map(Number);
-  if (formatDate(new Date(year, month - 1, date)) !== day) {
-    throw new Error(`${field} "${input}" is not a day that exists. ${NOTHING}`);
+  try {
+    return resolveDate(input);
+  } catch (error) {
+    throw new Error(`${field}: ${(error as Error).message} ${NOTHING}`);
   }
-  return day;
 }
 
 function addDays(day: string, days: number): string {

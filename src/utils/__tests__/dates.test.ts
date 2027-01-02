@@ -171,6 +171,29 @@ describe('resolveDate', () => {
   });
 });
 
+describe('days that do not exist', () => {
+  // Actual turns the text into a number without checking it, so each of these
+  // was saved as it is.
+  it.each(['2026-02-31', '2026-02-29', '2026-13-01', '2026-00-10', '2026-06-00', '2026-06-31', '0000-01-01'])(
+    'refuses %s',
+    (day) => {
+      expect(() => resolveDate(day)).toThrow(`"${day}" is not a day that exists`);
+    },
+  );
+
+  it.each(['2028-02-29', '2026-12-31', '1900-01-01', '9999-12-31'])('takes %s', (day) => {
+    expect(resolveDate(` ${day} `)).toBe(day);
+  });
+});
+
+describe('"hace N meses"', () => {
+  it('takes one month as well as several', () => {
+    expect(resolveMonth('hace 1 mes')).toBe(resolveMonth('1 month ago'));
+    expect(resolveMonth('hace 3 meses')).toBe(resolveMonth('3 months ago'));
+    expect(() => resolveMonth('hace 1 mese')).toThrow(/Could not parse/);
+  });
+});
+
 describe('getMonthRange', () => {
   it('returns correct range going back', () => {
     expect(getMonthRange('2026-03', 3)).toEqual(['2026-03', '2026-02', '2026-01']);
