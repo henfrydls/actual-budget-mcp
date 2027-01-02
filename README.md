@@ -9,7 +9,7 @@
 
 Talk to your budget. An MCP server that connects [Actual Budget](https://actualbudget.org/) to Claude and any other MCP client. Ask where the money went, get real analysis back, and let it write without holding your breath.
 
-- **Docker image on GHCR**: `ghcr.io/henfrydls/actual-budget-mcp`, for `linux/amd64` ([Docker](#option-7-docker), [Compose](#in-docker-with-a-volume), [Kubernetes](#in-kubernetes)). Also on npm and as a Claude Desktop extension.
+- **Docker image on GHCR**: `ghcr.io/henfrydls/actual-budget-mcp`, for `linux/amd64` and `linux/arm64` ([Docker](#option-7-docker), [Compose](#in-docker-with-a-volume), [Kubernetes](#in-kubernetes)). Also on npm and as a Claude Desktop extension.
 - **One budget or several** from the same server: list them in `ACTUAL_BUDGET_IDS` and a call can say which one it is for ([More than one budget](#more-than-one-budget)).
 - **stdio or HTTP**: over HTTP, reading and writing are two paths with a token each, and there is no write path until you set its token ([Running it over HTTP](#running-it-over-http)).
 - **Read-only mode**: `ACTUAL_READ_ONLY=1` leaves the write tools out, so the model never sees them ([Read-only mode](#read-only-mode)).
@@ -235,6 +235,9 @@ network.
 The image speaks stdio like every other option, so your client starts the
 container and owns its lifetime. To leave it running and reach it over HTTP
 instead, see [In Docker, with a volume](#in-docker-with-a-volume).
+
+It comes for `linux/amd64` and `linux/arm64`, so it also runs on a Raspberry Pi with a
+64-bit system.
 
 ```json
 {

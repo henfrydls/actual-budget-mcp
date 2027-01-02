@@ -22,8 +22,8 @@ COPY package.json package-lock.json ./
 # package that has one. In this image that fails at `gyp ERR! find Python`,
 # which is what the build log says -- the compiler is the next thing it would
 # have missed, not the first. Either way there is nothing to compile:
-# better-sqlite3 13 ships N-API binaries in the package,
-# `prebuilds/linuxmusl-x64.node` among them, which is the one Alpine needs.
+# better-sqlite3 13 ships N-API binaries in the package, among them the ones
+# Alpine needs, `prebuilds/linuxmusl-x64.node` and `linuxmusl-arm64.node`.
 RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:22-alpine

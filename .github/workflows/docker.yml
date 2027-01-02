@@ -15,12 +15,32 @@ concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
 jobs:
+  # One job per platform, each on a machine of that platform. Emulating arm64
+  # would be slower and would not show that the native SQLite binary loads on a
+  # real one, which is the part that can fail (#332).
   image:
-    runs-on: ubuntu-latest
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write # pushing to GHCR on release
+    outputs:
+      # One name per platform: jobs of a matrix share their outputs, and with a
+      # single name the last one to finish would overwrite the other.
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,41 +53,16 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: actual-budget-mcp:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
-      # A container that builds but cannot answer `initialize` is useless, and
-      # nothing else in CI would catch it. Deliberately points at a server that
-      # does not exist: startup must survive a failed connection, which is the
-      # regression #39 introduced and process-guards.ts fixed.
-      - name: Smoke test the MCP handshake
-        run: |
-          request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"0"}}}'
-          response=$(printf '%s\n' "$request" | timeout 60 docker run -i --rm \
-            -e ACTUAL_SERVER_URL=http://127.0.0.1:1 \
-            -e ACTUAL_PASSWORD=ci \
-            -e ACTUAL_BUDGET_ID=ci \
-            actual-budget-mcp:ci 2>/dev/null || true)
-          echo "$response"
-          echo "$response" | grep -q '"serverInfo"' || {
-            echo "::error::the image did not answer the MCP initialize handshake"
-            exit 1
-          }
-
-      # The handshake above never opens a database, so it would pass with a
-      # SQLite binary that cannot load. Alpine is musl and needs its own, and
-      # the binaries now come from the package rather than being downloaded,
-      # so this checks the one thing that change could break.
-      - name: Smoke test SQLite on musl
-        run: |
-          docker run -i --rm --entrypoint node actual-budget-mcp:ci \
-            -e "const db = new (require('better-sqlite3'))(':memory:'); db.prepare('select 1 as ok').get(); console.log('sqlite ok')" \
-            | grep -q 'sqlite ok' || {
-              echo "::error::the image cannot open a SQLite database"
-              exit 1
-            }
+      # A container that builds but cannot answer is useless, and nothing else
+      # in CI would catch it.
+      - name: Smoke test the handshake, the tools and SQLite
+        run: node scripts/smoke-image.mjs actual-budget-mcp:ci ${{ matrix.arch }}
 
       - name: Log in to GHCR
         if: github.event_name == 'release'
@@ -77,23 +72,78 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tags and labels
+      - name: Labels
         if: github.event_name == 'release'
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ env.IMAGE }}
+          # Only for the version label: without it the label takes the name of the
+          # git tag, with its v.
+          tags: type=semver,pattern={{version}}
+
+      # Without a tag, so nobody can pull it by name yet. The job below gives
+      # both platforms their tags at once, and only if both got this far.
+      - name: Push to GHCR without a tag
+        if: github.event_name == 'release'
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+
+      - name: Keep the digest
+        if: github.event_name == 'release'
+        id: digest
+        run: echo "${{ matrix.arch }}=${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+  tag:
+    if: github.event_name == 'release'
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # tagging the images in GHCR
+
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: github.event_name == 'release'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - name: Push to GHCR
-        if: github.event_name == 'release'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+      - name: Tag both platforms together
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          AMD64: ${{ needs.image.outputs.amd64 }}
+          ARM64: ${{ needs.image.outputs.arm64 }}
+        run: |
+          args=()
+          while read -r tag; do [ -n "$tag" ] && args+=(--tag "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          platforms=$(docker buildx imagetools inspect "$IMAGE:latest" \
+            --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')
+          echo "$platforms"
+          for platform in linux/amd64 linux/arm64; do
+            [[ " $platforms" == *" $platform "* ]] || {
+              echo "::error::the published image has no $platform"
+              exit 1
+            }
+          done
