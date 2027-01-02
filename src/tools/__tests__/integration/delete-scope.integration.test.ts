@@ -86,6 +86,36 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('what a delete take
     expect((await rows())[0].category).toBe(fun);
   });
 
+  it('refuses a category of the other kind in the preview, which Actual would refuse later', async () => {
+    await fresh('other-kind');
+    const income = (await api.getCategoryGroups()).find((g) => g.is_income)!;
+    await api.createCategory({ name: 'Salary', group_id: income.id, is_income: true } as never);
+    for (const [category, transfer_to] of [['Fun', 'Salary'], ['Salary', 'Fun']]) {
+      await expect(deleteCategoryGuarded({ category, transfer_to })).rejects.toThrow(
+        /for (income|spending) and .* is for (income|spending).*Nothing was deleted/s,
+      );
+    }
+  });
+
+  it('names the scheduled payments that a payee would leave without one', async () => {
+    await fresh('scheduled-payee');
+    const payee = await api.createPayee({ name: 'Landlord' } as never);
+    await api.createSchedule({
+      name: 'Rent',
+      payee,
+      account: checking,
+      amount: -50000,
+      amountOp: 'is',
+      date: '2099-02-01',
+    } as never);
+    const { lines } = await deletePayeeGuarded({ payee: 'Landlord' });
+    expect(lines.join('\n')).toMatch(/Scheduled payments that lose it too: 1\n +- Rent\n.*merge_into/);
+    await deletePayeeGuarded({ payee: 'Landlord', confirm: true, confirm_name: 'Landlord' });
+    expect((await api.getSchedules()) as unknown[]).toEqual([
+      expect.objectContaining({ name: 'Rent', payee: null }),
+    ]);
+  });
+
   it('refuses to move the transactions of a group into that group', async () => {
     await fresh('into-the-group');
     await add(checking, [{ date: '2026-06-01', amount: -500, category: fun }]);

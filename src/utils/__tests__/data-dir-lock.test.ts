@@ -100,7 +100,7 @@ describe('data dir lock', () => {
   it('never throws when the directory does not exist', () => {
     const missing = join(dir, 'nope', 'deeper');
 
-    expect(() => acquireDataDirLock(missing, '0.8.1')).not.toThrow();
+    expect(acquireDataDirLock(missing, '0.8.1')).toEqual({ acquired: false });
     expect(readDataDirLock(missing)).toBeNull();
   });
 

@@ -6,11 +6,11 @@ import { resolveMonth, getMonthRange } from '../../utils/dates.js';
 import { sectionHeader, formatTable, formatPercent } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
 import {
-  NO_AVERAGE,
   firstMonthWith,
   hasEnded,
   missingNote,
   monthsToAverage,
+  noAverageNote,
   notEndedNote,
   readWindow,
   startsLaterNote,
@@ -41,10 +41,8 @@ export function registerMonthlySummary(server: Registrar): void {
         const { present, missing } = await readWindow(getMonthRange(currentMonth, monthCount));
 
         const months = present.map((p) => p.month);
-        const averaged = monthsToAverage(
-          months,
-          await firstMonthWith({ 'account.offbudget': false }),
-        );
+        const first = await firstMonthWith({ 'account.offbudget': false });
+        const averaged = monthsToAverage(months, first);
 
         const lines: string[] = [
           sectionHeader(`Monthly Summary (${monthCount} months)`),
@@ -89,7 +87,7 @@ export function registerMonthlySummary(server: Registrar): void {
           lines.push(`Overall Rate:     ${formatPercent(avgRate)}`);
           lines.push(...notEndedNote(months), ...startsLaterNote(months, averaged));
         } else {
-          lines.push(NO_AVERAGE);
+          lines.push(noAverageNote(months, first));
         }
         lines.push(...missingNote(missing));
 

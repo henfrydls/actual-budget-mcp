@@ -2,7 +2,7 @@ import * as api from '@actual-app/api';
 import { resolveMonth } from './dates.js';
 import { describeError } from './errors.js';
 import { transactionsQuery } from './transaction-query.js';
-import type { BudgetMonth } from '../types.js';
+import type { BudgetMonth, BudgetMonthCategory } from '../types.js';
 
 /**
  * Read a month's budget, or nothing if that month is outside the budget.
@@ -30,6 +30,11 @@ export async function budgetMonthOrMissing(month: string): Promise<BudgetMonth |
     if (/No budget exists for month/i.test(describeError(error))) return null;
     throw error;
   }
+}
+
+/** What went through a category: spending is negative and income positive. */
+export function activityOf(category: BudgetMonthCategory | undefined): number {
+  return category?.received ?? category?.spent ?? 0;
 }
 
 /**
@@ -80,7 +85,7 @@ export function missingNote(missing: string[]): string[] {
 }
 
 /** Said where an average would be, when there is no whole month to take one of. */
-export const NO_AVERAGE = 'No month here has ended yet, so there is no average.';
+const NO_AVERAGE = 'No month here has ended yet, so there is no average.';
 
 /**
  * The month of the first transaction that matches, or nothing if none does.
@@ -103,9 +108,15 @@ export async function firstMonthWith(
  * with activity. An empty one after that counts.
  */
 export function monthsToAverage(months: string[], first: string | undefined): string[] {
-  const ended = months.filter(hasEnded);
-  const since = ended.filter((month) => first === undefined || month >= first);
-  return since.length > 0 ? since : ended;
+  return months.filter((month) => hasEnded(month) && (first === undefined || month >= first));
+}
+
+/** Why `monthsToAverage` came back empty. */
+export function noAverageNote(months: string[], first: string | undefined): string {
+  if (first === undefined || !months.some(hasEnded)) return NO_AVERAGE;
+  return hasEnded(first)
+    ? `There is no average: the first month with activity is ${first}, after these.`
+    : `There is no average yet: the first month with activity is ${first}, which has not ended.`;
 }
 
 /** The line that says an average starts later than the window does. */

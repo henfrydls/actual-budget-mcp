@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
+  accessSync,
+  constants,
   mkdirSync,
   readFileSync,
   readlinkSync,
@@ -251,9 +253,12 @@ export function acquireDataDirLock(dataDir: string, version: string): LockResult
     keepTouching(dataDir);
     return { acquired: true };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') {
-      // A missing or read-only directory must not stop the server: the lock is
-      // a diagnostic aid, never a prerequisite.
+    const code = (error as NodeJS.ErrnoException)?.code;
+    // Nobody can hold a folder that is not there, this server included.
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { acquired: false };
+    if (code !== 'EEXIST') {
+      // A read-only directory must not stop the server: the lock is a
+      // diagnostic aid, never a prerequisite.
       return { acquired: true };
     }
   }
@@ -354,6 +359,22 @@ export function crowdedNotice(claim: ClaimedDataDir): string | undefined {
  */
 const MAX_SIBLINGS = 8;
 
+/** The two places for the nth folder: beside the configured one, or in it. */
+const beside = (configured: string, n: number) => `${configured}-${n}`;
+const within = (configured: string, n: number) => join(configured, `.actual-mcp-${n}`);
+
+/** Create a folder if it is missing, and say whether a budget can go in it. */
+function isUsable(dir: string): boolean {
+  ensureDataDirExists(dir);
+  try {
+    if (!statSync(dir).isDirectory()) return false;
+    accessSync(dir, constants.W_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Claim a data directory, stepping aside instead of sharing a contended one.
  *
@@ -366,8 +387,9 @@ const MAX_SIBLINGS = 8;
  *
  * The constraint from #47 still holds and is still right: never refuse to
  * start. A stale lock must never leave someone unable to run the server at all.
- * So this never blocks. It picks `<dir>-2`, `-3` and so on until it finds one
- * no live process holds, which means:
+ * So this never blocks. It picks `<dir>-2`, `-3` and so on, or a folder inside
+ * `<dir>` where those cannot be created, until it finds one no live process
+ * holds, which means:
  *
  *   - one server, the common case, is untouched and keeps its warm cache
  *   - a second client pays one budget download and gets a correct budget
@@ -394,8 +416,10 @@ const MAX_SIBLINGS = 8;
  */
 function liveNeighbours(configured: string): LockInfo[] {
   const found: LockInfo[] = [];
-  for (let n = 1; n <= MAX_SIBLINGS; n++) {
-    const lock = readDataDirLock(n === 1 ? configured : `${configured}-${n}`);
+  const dirs = [configured];
+  for (let n = 2; n <= MAX_SIBLINGS; n++) dirs.push(beside(configured, n), within(configured, n));
+  for (const dir of dirs) {
+    const lock = readDataDirLock(dir);
     if (lock && !isOurs(lock)) found.push(lock);
   }
   return found;
@@ -404,20 +428,27 @@ function liveNeighbours(configured: string): LockInfo[] {
 export function claimDataDir(version: string): ClaimedDataDir {
   const configured = effectiveDataDir();
 
-  for (let n = 1; n <= MAX_SIBLINGS; n++) {
-    const candidate = n === 1 ? configured : `${configured}-${n}`;
-    ensureDataDirExists(candidate);
-    const lock = acquireDataDirLock(candidate, version);
-    if (lock.acquired) {
+  ensureDataDirExists(configured);
+  // Not held by anybody, whether or not it can be used: when it cannot, Actual
+  // has the better error, and another folder is not what was asked for.
+  if (acquireDataDirLock(configured, version).heldBy === undefined) {
+    activeDir = configured;
+    return { dataDir: configured };
+  }
+
+  for (let n = 2; n <= MAX_SIBLINGS; n++) {
+    // In a container the configured folder is a volume at the root, and the
+    // user the server runs as cannot create another one beside it.
+    const candidate = [beside(configured, n), within(configured, n)].find(isUsable);
+    if (candidate === undefined) break;
+    if (acquireDataDirLock(candidate, version).acquired) {
       activeDir = candidate;
-      return n === 1
-        ? { dataDir: candidate }
-        : {
-            dataDir: candidate,
-            contended: configured,
-            heldBy: readDataDirLock(configured) ?? undefined,
-            others: liveNeighbours(configured),
-          };
+      return {
+        dataDir: candidate,
+        contended: configured,
+        heldBy: readDataDirLock(configured) ?? undefined,
+        others: liveNeighbours(configured),
+      };
     }
   }
 

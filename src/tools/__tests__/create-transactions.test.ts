@@ -25,7 +25,7 @@ vi.mock('../../connection.js', () => ({
 
 vi.mock('../../utils/duplicate-check.js', () => ({
   findPossibleDuplicates: vi.fn().mockResolvedValue([]),
-  findUnlinkedCounterpart: vi.fn().mockResolvedValue([]),
+  findTransferClash: vi.fn().mockResolvedValue(null),
   pullBeforeReading: vi.fn().mockResolvedValue(undefined),
   // The real value, not a stand-in: the window is what the batch reasons
   // about, and a mock that quietly answered `undefined` would turn every

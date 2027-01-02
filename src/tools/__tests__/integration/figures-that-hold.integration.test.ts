@@ -190,6 +190,27 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('figures that hold'
       expect(food).toContain('3-month avg spent: -266.67');
     });
 
+    it('give no average when everything recorded is from this month', async () => {
+      await fresh('first-month', ['Food']);
+      await add([[`${NOW}-01`, -50000, 'Food']]);
+      for (const register of [registerMonthlySummary, registerGetCategoryBalance]) {
+        const { text } = await ask(register, { category: 'Food', months: 3 });
+        expect(text).toContain(`no average yet: the first month with activity is ${NOW}`);
+        expect(text).not.toMatch(/avg spent|Average Income/);
+      }
+    });
+
+    it('give none for a window that ends before anything was recorded', async () => {
+      await fresh('before-first', ['Food']);
+      await add([[`${LAST}-01`, -50000, 'Food']]);
+      const { text } = await ask(registerGetCategoryBalance, {
+        category: 'Food',
+        months: 2,
+        month: BEFORE,
+      });
+      expect(text).toContain(`the first month with activity is ${LAST}, after these`);
+    });
+
     it('do not hide the average when nothing was ever recorded', async () => {
       await fresh('never', ['Food']);
       const { text } = await ask(registerGetCategoryBalance, { category: 'Food', months: 2 });
@@ -211,6 +232,39 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('figures that hold'
       const reply = await ask(registerMonthlySummary, { months });
       expect(reply.isError).toBe(true);
       expect(reply.text).toMatch(/whole number of at least 1/);
+    });
+  });
+
+  describe.each(['envelope', 'tracking'])('a category for income, in a budget of type %s', (type) => {
+    it('shows what was received', async () => {
+      await fresh(`income-${type}`, []);
+      const internal = (
+        (await vi.importActual('@actual-app/api')) as {
+          internal: { send: (name: string, args: unknown) => Promise<unknown> };
+        }
+      ).internal;
+      await internal.send('preferences/save', { id: 'budgetType', value: type });
+      const group = (await api.getCategoryGroups()).find((g) => g.is_income)!;
+      const salary = await api.createCategory({
+        name: 'Salary',
+        group_id: group.id,
+        is_income: true,
+      } as never);
+      await api.addTransactions(account, [
+        { date: `${LAST}-03`, amount: 300000, category: salary },
+        { date: `${BEFORE}-03`, amount: 200000, category: salary },
+      ] as never);
+
+      const balance = await ask(registerGetCategoryBalance, { category: 'Salary', months: 3 });
+      expect(balance.text).toMatch(/Month +Budgeted +Received/);
+      expect(balance.text).toMatch(new RegExp(`${LAST} .* 3,000.00`));
+      expect(balance.text).toContain('2-month avg received: 2,500.00');
+
+      const trend = await ask(registerCategoryTrends, { category: 'Salary', months: 3 });
+      expect(trend.text).toContain('Income Trends: Salary');
+      expect(trend.text).toMatch(new RegExp(`${LAST} +3,000.00 +\\+50.0%`));
+      expect(trend.text).toContain('Average: 2,500.00');
+      expect(balance.text + trend.text).not.toMatch(/NaN|undefined/);
     });
   });
 

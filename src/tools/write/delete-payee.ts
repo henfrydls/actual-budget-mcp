@@ -47,11 +47,22 @@ export async function deletePayeeGuarded(
   }
 
   const affected = await countWithPayee(payeeId);
+  // Measured: they stay, with no payee.
+  const schedules = (
+    (await api.getSchedules()) as Array<{ id: string; name?: string | null; payee?: string | null }>
+  ).filter((s) => s.payee === payeeId);
 
   const confirmation = requireConfirmation({
     subject: `Payee: ${payeeName}`,
     losses: [
       `  Transactions referencing it: ${affected} (they keep their amounts but lose the payee)`,
+      ...(schedules.length === 0
+        ? []
+        : [
+            `  Scheduled payments that lose it too: ${schedules.length}`,
+            ...schedules.map((s) => `    - ${s.name ?? `(unnamed, ${s.id})`}`),
+            '  To keep them as they are, merge this payee into another one with merge_into.',
+          ]),
     ],
     confirmName: payeeName,
     input,

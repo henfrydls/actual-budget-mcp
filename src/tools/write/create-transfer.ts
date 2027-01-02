@@ -22,11 +22,8 @@ import {
 } from '../../utils/transfer-cleared.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
 import {
-  findPossibleDuplicates,
-  describePossibleDuplicates,
-  findUnlinkedCounterpart,
-  describeCounterpartClash,
-  describeSourceClash,
+  findTransferClash,
+  describeTransferClash,
 } from '../../utils/duplicate-check.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
@@ -96,83 +93,24 @@ export function registerCreateTransfer(server: Registrar): void {
           );
         }
 
-        // The same check every other write uses, on the row this is about to
-        // write: the source account, this date, this amount (#98).
-        //
-        // The row this writes is the one to compare, whichever way the caller
-        // phrased it. What also writes the same two rows is the payee
-        // shortcut in `create_transaction`, where the sign chooses the
-        // direction, and a transfer made that way is found here.
-        //
-        // Narrowed to the same pair of accounts. Without that, a withdrawal of
-        // the same amount to a different account on the same day would be
-        // reported as a duplicate of this one, and in a real budget money
-        // moves through several accounts in a day on its way to cash.
-        //
-        // By payee id, not by name. A transfer payee is named after its
-        // account and Actual allows two accounts to share a name, so comparing
-        // names called a transfer to one "Ahorro" a repeat of a transfer to
-        // the other. The id is also what survives a rename: the payee follows
-        // its account either way, so nothing is lost by not reading the name.
+        // By payee id and not by name: Actual allows two accounts with one name.
         if (!allow_duplicate) {
-          // The other account first, which nothing here looked at (#161).
-          // Measured: with the payment already imported into the destination
-          // as an ordinary row, this wrote its own leg on top and the account
-          // showed the money arriving twice, on the same day and a day apart
-          // alike. The batch learned to check this; the single transfer did
-          // not, so the same import still duplicated through this door.
-          const counterpart = await findUnlinkedCounterpart(toId, txnDate, -amountCents);
-          if (counterpart.length > 0) {
-            const toName =
-              (await api.getAccounts()).find((a) => a.id === toId)?.name ?? to_account;
+          const accounts = await api.getAccounts();
+          const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? id;
+          const plan = {
+            accountId: fromId,
+            accountName: nameOf(fromId),
+            targetId: toId,
+            targetName: nameOf(toId),
+            payeeId: transferPayee.id,
+            date: txnDate,
+            amountCents: -amountCents,
+          };
+          const clash = await findTransferClash(plan);
+          if (clash) {
             return {
               content: [
-                {
-                  type: 'text' as const,
-                  text: describeCounterpartClash(counterpart, toName, txnDate).join('\n'),
-                },
-              ],
-            };
-          }
-
-          // And the account the money leaves, where the bank can have brought
-          // the payment in as an ordinary row.
-          const unlinked = await findUnlinkedCounterpart(fromId, txnDate, amountCents, {
-            alreadyPulled: true,
-          });
-          if (unlinked.length > 0) {
-            const fromName =
-              (await api.getAccounts()).find((a) => a.id === fromId)?.name ?? from_account;
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: describeSourceClash(unlinked, fromName, transferPayee.id).join('\n'),
-                },
-              ],
-            };
-          }
-
-          const existing = await findPossibleDuplicates(fromId, txnDate, -amountCents, {
-            alreadyPulled: true,
-          });
-          const sameTransfer = existing.filter(
-            (t) => t.isTransfer && t.payeeId === transferPayee.id,
-          );
-          if (sameTransfer.length > 0) {
-            const fromName =
-              (await api.getAccounts()).find((a) => a.id === fromId)?.name ?? from_account;
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: describePossibleDuplicates(sameTransfer, fromName, [
-                    'Same two accounts, same date, same amount. If this is a second, genuine',
-                    'movement rather than the same one recorded twice, call again with',
-                    'allow_duplicate: true. Two identical transfers in a day are ordinary:',
-                    'a withdrawal split across two operations, or a card paid twice.',
-                  ]).join('\n'),
-                },
+                { type: 'text' as const, text: describeTransferClash(clash, plan).join('\n') },
               ],
             };
           }

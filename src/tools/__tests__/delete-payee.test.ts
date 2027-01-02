@@ -3,6 +3,7 @@ import { fakeQ, lastQuery } from './fake-query.js';
 
 vi.mock('@actual-app/api', () => ({
   default: {},
+  getSchedules: vi.fn().mockResolvedValue([]),
   getPayees: vi.fn(),
   runQuery: vi.fn(),
   q: (table: string) => fakeQ(table),

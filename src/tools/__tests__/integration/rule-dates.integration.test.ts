@@ -53,6 +53,39 @@ describe.skipIf(process.env.SKIP_ACTUAL_INTEGRATION === '1')('a rule that sets t
     },
   );
 
+  const when = (condition_op: string, condition_value: string) => ({
+    condition_field: 'date',
+    condition_op,
+    condition_value,
+    action_field: 'notes',
+    action_value: 'x',
+  });
+  it.each([
+    ['is', '2026-02-31'],
+    ['is', '2026-13'],
+    ['is', 'yesterday'],
+    ['gt', '2026-02'],
+    ['isapprox', '2026'],
+    ['isNot', '2026-02-01'],
+  ])('a condition on date with %s "%s" says what is wrong, and saves nothing', async (op, value) => {
+    await fresh('refuse-condition');
+    await expect(createRuleFromInput(when(op, value) as never)).rejects.toThrow(
+      /Use is, isapprox|is not a day that exists.*YYYY-MM-DD/,
+    );
+    expect(await api.getRules()).toEqual([]);
+  });
+  it.each([
+    ['is', '2026-02-28'],
+    ['is', '2026-02'],
+    ['is', '2026'],
+    ['gte', '2026-02-28'],
+    ['isapprox', '2026-02-28'],
+  ])('a condition on date with %s "%s" is saved', async (op, value) => {
+    await fresh('accept-condition');
+    await createRuleFromInput(when(op, value) as never);
+    expect(await api.getRules()).toHaveLength(1);
+  });
+
   it('takes a day that exists, which an import then uses', async () => {
     await fresh('accept');
     await createRuleFromInput(input('2026-06-15') as never);

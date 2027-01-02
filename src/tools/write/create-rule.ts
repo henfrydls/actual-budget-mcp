@@ -411,6 +411,23 @@ export interface StoredAction {
   value: unknown;
 }
 
+const DAY_OPS: ReadonlySet<string> = new Set(['isapprox', 'gt', 'gte', 'lt', 'lte']);
+
+/** Refuse what Actual does not take on a date. Only `is` takes a month or a year. */
+function requireDateCondition(op: string, value: string): void {
+  if (op !== 'is' && !DAY_OPS.has(op)) {
+    throw new Error(
+      `\`${op}\` does not work on date. Use is, isapprox, gt, gte, lt or lte. No rule was saved.`,
+    );
+  }
+  if (isRealDay(value)) return;
+  if (op === 'is' && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(value)) return;
+  throw new Error(
+    `"${value}" is not a day that exists. A condition on date with \`${op}\` needs one, as ` +
+      `YYYY-MM-DD${op === 'is' ? ', or a month as YYYY-MM, or a year as YYYY' : ''}. No rule was saved.`,
+  );
+}
+
 /** Check a condition and turn it into what Actual stores. Writes nothing. */
 export async function readRuleCondition(
   field: string,
@@ -426,6 +443,11 @@ export async function readRuleCondition(
   // these and the rule then fires on the wrong transactions, with nothing
   // saying so: a rule is stored, so this is the one chance to stop it.
   if (isTextOpOnIdField(field, op)) throw new Error(refuseTextOpOnIdField(field, op));
+
+  // Actual says only "Failed creating a new rule" about these.
+  if (field === 'date' && !LIST_OPS.has(op) && !Array.isArray(value)) {
+    requireDateCondition(op, String(value));
+  }
 
   // Every field the engine stores by id is resolved, in conditions and in
   // actions (#167, #170). A name saved as typed is a rule that is reported as

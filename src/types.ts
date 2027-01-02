@@ -12,7 +12,9 @@ export interface BudgetMonthCategory {
   id: string;
   name: string;
   budgeted: number;
+  /** Missing on a category of an income group, which has `received`. */
   spent: number;
+  received?: number;
   balance: number;
   carryover: boolean;
   group_id: string;
