@@ -29,6 +29,7 @@ export function registerGetBudgetMonth(server: Registrar): void {
         const month = resolveMonth(monthInput);
         const budget = (await api.getBudgetMonth(month)) as unknown as BudgetMonth;
 
+        const { income, spent } = totalsWithMisfiledIncome(budget);
         const lines: string[] = [
           sectionHeader(`Budget: ${month}`),
           `To Be Budgeted: ${formatMoney(budget.toBudget)}`,
@@ -37,9 +38,9 @@ export function registerGetBudgetMonth(server: Registrar): void {
           // existed in one reply and nowhere else. A zero line in every month
           // would be noise in the one place people read first.
           ...(budget.forNextMonth ? [`Held for next month: ${formatMoney(budget.forNextMonth)}`] : []),
-          `Total Income: ${formatMoney(budget.totalIncome)}`,
+          `Total Income: ${formatMoney(income)}`,
           `Total Budgeted: ${formatMoney(budget.totalBudgeted)}`,
-          `Total Spent: ${formatMoney(budget.totalSpent)}`,
+          `Total Spent: ${formatMoney(spent)}`,
           `Total Balance: ${formatMoney(budget.totalBalance)}`,
           '',
         ];

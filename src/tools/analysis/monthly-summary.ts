@@ -1,12 +1,12 @@
 import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
-import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
-import { formatMoney, centsToAmount } from '../../utils/money.js';
+import { formatMoney } from '../../utils/money.js';
 import { resolveMonth, getMonthRange } from '../../utils/dates.js';
 import { sectionHeader, formatTable, formatPercent } from '../../utils/formatters.js';
-import type { BudgetMonth, BudgetMonthGroup } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
+import { hasEnded, missingNote, notEndedNote, readWindow } from '../../utils/budget-month.js';
+import { totalsWithMisfiledIncome } from '../../utils/income.js';
 
 export function registerMonthlySummary(server: Registrar): void {
   server.tool(
@@ -23,8 +23,13 @@ export function registerMonthlySummary(server: Registrar): void {
     async ({ months: monthCount }) => {
       try {
         await ensureConnection();
+        if (!Number.isInteger(monthCount) || monthCount < 1) {
+          throw new Error(
+            `months must be a whole number of at least 1. Got ${monthCount}. There is no upper limit.`,
+          );
+        }
         const currentMonth = resolveMonth();
-        const monthRange = getMonthRange(currentMonth, monthCount);
+        const { present, missing } = await readWindow(getMonthRange(currentMonth, monthCount));
 
         const lines: string[] = [
           sectionHeader(`Monthly Summary (${monthCount} months)`),
@@ -35,19 +40,21 @@ export function registerMonthlySummary(server: Registrar): void {
         const rows: string[][] = [];
         let totalIncome = 0;
         let totalExpenses = 0;
+        let ended = 0;
 
-        for (const month of monthRange) {
-          const budget = (await api.getBudgetMonth(month)) as unknown as BudgetMonth;
-          const income = budget.totalIncome;
-          const spent = budget.totalSpent; // negative
+        for (const { month, budget } of present) {
+          const { income, spent } = totalsWithMisfiledIncome(budget); // spent is negative
           const savings = income + spent;
           const rate = income !== 0 ? (savings / Math.abs(income)) * 100 : 0;
 
-          totalIncome += income;
-          totalExpenses += spent;
+          if (hasEnded(month)) {
+            ended++;
+            totalIncome += income;
+            totalExpenses += spent;
+          }
 
           rows.push([
-            month,
+            hasEnded(month) ? month : `${month} (in progress)`,
             formatMoney(income),
             formatMoney(spent),
             formatMoney(savings),
@@ -61,10 +68,16 @@ export function registerMonthlySummary(server: Registrar): void {
         const avgRate = totalIncome !== 0 ? (totalSavings / Math.abs(totalIncome)) * 100 : 0;
 
         lines.push('');
-        lines.push(`Average Income:   ${formatMoney(Math.round(totalIncome / monthCount))}`);
-        lines.push(`Average Expenses: ${formatMoney(Math.round(totalExpenses / monthCount))}`);
-        lines.push(`Average Savings:  ${formatMoney(Math.round(totalSavings / monthCount))}`);
-        lines.push(`Overall Rate:     ${formatPercent(avgRate)}`);
+        if (ended > 0) {
+          lines.push(`Average Income:   ${formatMoney(Math.round(totalIncome / ended))}`);
+          lines.push(`Average Expenses: ${formatMoney(Math.round(totalExpenses / ended))}`);
+          lines.push(`Average Savings:  ${formatMoney(Math.round(totalSavings / ended))}`);
+          lines.push(`Overall Rate:     ${formatPercent(avgRate)}`);
+          lines.push(...notEndedNote(present.map((p) => p.month)));
+        } else {
+          lines.push('No month here has ended yet, so there is no average.');
+        }
+        lines.push(...missingNote(missing));
 
         return { content: [{ type: 'text', text: lines.join('\n') }] };
       } catch (error) {

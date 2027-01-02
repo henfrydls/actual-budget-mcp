@@ -4,6 +4,7 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { amountToCents, formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
+import { defaultStart, requireLimit, requireOrder } from '../../utils/date-range.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
 import { sectionHeader, formatTable } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
@@ -38,6 +39,7 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
     limit = 50,
   } = input;
 
+  requireLimit(limit);
   await ensureConnection();
 
   // "What still needs a category?" carries no date, and a month-wide default
@@ -61,8 +63,13 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
   // often enough, opened the whole history and then filtered nothing.
   const needle = (notes_contains ?? '').trim().toLowerCase();
   const wholeHistory = uncategorized || needle !== '';
-  const startDate = resolveDate(start_date || (wholeHistory ? '1900-01-01' : 'start of month'));
   const endDate = wholeHistory && !end_date ? '2099-12-31' : resolveDate(end_date);
+  const startDate = start_date
+    ? resolveDate(start_date)
+    : wholeHistory
+      ? '1900-01-01'
+      : defaultStart(endDate);
+  requireOrder(startDate, endDate);
 
   // Get accounts to query
   const allAccounts = await api.getAccounts();
@@ -392,9 +399,14 @@ export async function getTransactionsReport(input: GetTransactionsInput): Promis
   );
 
   // Total
-  const total = limited.reduce((sum, t) => sum + t.amount, 0);
+  const sum = (rows: Array<{ amount: number }>) =>
+    formatMoney(rows.reduce((total, t) => total + t.amount, 0));
   lines.push('');
-  lines.push(`Total: ${formatMoney(total)}`);
+  lines.push(
+    limited.length === allTransactions.length
+      ? `Total: ${sum(allTransactions)}`
+      : `Total of all ${allTransactions.length}: ${sum(allTransactions)} (the ${limited.length} shown: ${sum(limited)})`,
+  );
 
   return lines.join('\n');
 }
@@ -414,7 +426,7 @@ export function registerGetTransactions(server: Registrar): void {
         .string()
         .optional()
         .describe(
-          'Start date (YYYY-MM-DD or natural language like "start of month", "30 days ago"). Defaults to the start of the current month, or to every date when uncategorized or notes_contains is set.',
+          'Start date (YYYY-MM-DD or natural language like "start of month", "30 days ago"). Defaults to the 1st of this month, or of end_date\'s month if earlier, or to every date when uncategorized or notes_contains is set.',
         ),
       end_date: z
         .string()
@@ -434,11 +446,11 @@ export function registerGetTransactions(server: Registrar): void {
       min_amount: z
         .number()
         .optional()
-        .describe('Minimum amount in human format (e.g., -500 for expenses of at least 500)'),
+        .describe('Lowest amount, signed (expenses are negative)'),
       max_amount: z
         .number()
         .optional()
-        .describe('Maximum amount in human format'),
+        .describe('Highest amount, signed: -500 for expenses of at least 500'),
       uncategorized: z
         .boolean()
         .optional()

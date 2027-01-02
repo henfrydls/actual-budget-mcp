@@ -77,10 +77,17 @@ export function registerSpendingProjection(server: Registrar): void {
             let projected: number;
             let status: string;
 
-            // If spent >= budgeted, likely a single payment (rent, etc.)
-            if (spent >= Math.abs(cat.budgeted) && cat.budgeted !== 0) {
+            // The whole budget and not a cent more is likely a single payment
+            // (rent, etc.). Past it the category is over, and the daily rate is
+            // left alone: a rent a little over its budget is not paid again.
+            if (cat.budgeted !== 0 && spent === Math.abs(cat.budgeted)) {
               projected = spent;
               status = 'Paid';
+            } else if (cat.budgeted !== 0 && spent > Math.abs(cat.budgeted)) {
+              projected = spent;
+              status = 'OVER';
+              alreadyOver++;
+              projectedOverspend += spent - Math.abs(cat.budgeted);
             } else if (elapsed >= totalDays) {
               projected = spent;
               if (spent > Math.abs(cat.budgeted)) {

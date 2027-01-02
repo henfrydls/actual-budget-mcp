@@ -4,9 +4,15 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { formatMoney } from '../../utils/money.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
-import { resolveDate } from '../../utils/dates.js';
+import { formatDate, resolveDate } from '../../utils/dates.js';
+import { requireOrder } from '../../utils/date-range.js';
 import { sectionHeader, formatTable } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
+
+function daysBefore(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return formatDate(new Date(year, month - 1, day - days));
+}
 
 export function registerBalanceHistory(server: Registrar): void {
   server.tool(
@@ -17,7 +23,7 @@ export function registerBalanceHistory(server: Registrar): void {
       start_date: z
         .string()
         .optional()
-        .describe('Start date (YYYY-MM-DD or natural language). Defaults to 3 months ago.'),
+        .describe('Start date (YYYY-MM-DD or natural language). Defaults to 90 days before end_date.'),
       end_date: z
         .string()
         .optional()
@@ -36,7 +42,8 @@ export function registerBalanceHistory(server: Registrar): void {
         const endDate = resolveDate(end_date);
         const startDate = start_date
           ? resolveDate(start_date)
-          : resolveDate('90 days ago');
+          : daysBefore(endDate, 90);
+        requireOrder(startDate, endDate);
 
         const txns = await api.getTransactions(accountId, startDate, endDate);
 
@@ -54,19 +61,12 @@ export function registerBalanceHistory(server: Registrar): void {
         // Sort by date ascending for running balance
         txns.sort((a: any, b: any) => a.date.localeCompare(b.date));
 
-        // Get balance before start date to calculate running balance
-        const currentBalance = await api.getAccountBalance(accountId);
-        const totalAfterEnd = txns.reduce((sum: number, t: any) => sum + t.amount, 0);
-
-        // We need balance at start = currentBalance - all txns from start to now
-        // But we only have txns in our range. Get ALL txns from end_date to now.
-        const txnsAfter = await api.getTransactions(accountId, endDate, resolveDate());
-        const sumAfter = txnsAfter
-          .filter((t: any) => t.date > endDate)
-          .reduce((sum: number, t: any) => sum + t.amount, 0);
-
-        const balanceAtEnd = currentBalance - sumAfter;
-        const balanceAtStart = balanceAtEnd - totalAfterEnd;
+        // The balance as of the end date, asked for by name. Left out, it stops
+        // at today, and a range that ends later took off rows that were never
+        // in it.
+        const balanceAtEnd = await api.getAccountBalance(accountId, endDate as never);
+        const balanceAtStart =
+          balanceAtEnd - txns.reduce((sum: number, t: any) => sum + t.amount, 0);
 
         // Build daily balances - aggregate by date
         const dateBalances = new Map<string, number>();

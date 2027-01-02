@@ -2,7 +2,7 @@ import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
-import { formatMoney, centsToAmount } from '../../utils/money.js';
+import { formatMoney } from '../../utils/money.js';
 import { resolveMonth, getMonthRange } from '../../utils/dates.js';
 import { resolveCategoryId } from '../../utils/resolvers.js';
 import {
@@ -17,7 +17,13 @@ import type {
 } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
 import { isIncome } from '../../utils/income.js';
-import { readWindow, budgetMonthOrMissing } from '../../utils/budget-month.js';
+import {
+  readWindow,
+  budgetMonthOrMissing,
+  hasEnded,
+  missingNote,
+  notEndedNote,
+} from '../../utils/budget-month.js';
 
 /**
  * Spending across a window of months, ending where the caller says.
@@ -152,7 +158,7 @@ async function singleCategoryTrend(
         change = `${pctChange >= 0 ? '+' : ''}${formatPercent(pctChange)}`;
       }
     }
-    if (i === 0 && months[0] === resolveMonth()) {
+    if (months[i] === resolveMonth()) {
       change += ' (in progress)';
     }
 
@@ -161,16 +167,14 @@ async function singleCategoryTrend(
 
   lines.push(formatTable(headers, rows, ['left', 'right', 'right']));
   if (missing.length > 0) {
-    lines.push(
-      '',
-      `${missing.length} month${missing.length === 1 ? '' : 's'} in that window ${missing.length === 1 ? 'is' : 'are'} before this budget starts and ${missing.length === 1 ? 'was' : 'were'} left out: ${missing.join(', ')}.`,
-    );
+    lines.push('', ...missingNote(missing));
   }
 
   // Months with no activity are not part of an average of what was spent; a
   // month that received money is not either, and would drag the average
-  // towards zero as if less had been spent.
-  const validValues = spentValues.filter((v) => v < 0);
+  // towards zero as if less had been spent. Nor is one that has not ended: on
+  // the 2nd it lowered the average and announced a fall every single month.
+  const validValues = spentValues.filter((v, i) => v < 0 && hasEnded(months[i]));
   if (validValues.length > 0) {
     const avg = Math.round(
       validValues.reduce((sum, v) => sum + v, 0) / validValues.length,
@@ -208,6 +212,9 @@ async function singleCategoryTrend(
         );
       }
     }
+    lines.push(...notEndedNote(months, 'The average and the trend'));
+  } else if (spentValues.some((v) => v < 0)) {
+    lines.push('', 'No month with spending here has ended yet, so there is no average.');
   }
 
   return { content: [{ type: 'text' as const, text: lines.join("\n") }] };
@@ -313,15 +320,14 @@ async function topCategoryTrends(
     // `Avg: 740.00` positive, reading as money coming in every month. A month
     // with no activity is not part of an average of what was spent either.
     //
-    // There is always at least one such month: a category reaches this loop
-    // only by having spent in the reference month, which is inside the window.
-    // The guard is there because that is an argument, not a check.
-    const spendingMonths = values.filter((v) => v < 0);
+    // And only the months that have ended. There is none when the window is
+    // this month alone, or is anchored on it.
+    const spendingMonths = values.filter((v, i) => v < 0 && hasEnded(monthRange[i]));
     const avg = spendingMonths.length
-      ? Math.round(
-          spendingMonths.reduce((sum, v) => sum + v, 0) / spendingMonths.length,
+      ? formatMoney(
+          Math.round(spendingMonths.reduce((sum, v) => sum + v, 0) / spendingMonths.length),
         )
-      : 0;
+      : '--';
     const latest = values[0];
     const previous = values[1] ?? 0;
 
@@ -345,10 +351,15 @@ async function topCategoryTrends(
       change = `${pct >= 0 ? '+' : ''}${formatPercent(pct)}`;
     }
 
+    if (monthRange[0] === resolveMonth()) change += ' (in progress)';
+
     lines.push(
-      `${cat.name.padEnd(25)} Avg: ${formatMoney(avg).padStart(12)}  Latest: ${formatMoney(latest).padStart(12)}  Change: ${change}`,
+      `${cat.name.padEnd(25)} Avg: ${avg.padStart(12)}  Latest: ${formatMoney(latest).padStart(12)}  Change: ${change}`,
     );
   }
+
+  const open = notEndedNote(monthRange);
+  if (open.length > 0) lines.push('', ...open);
 
   return { content: [{ type: 'text' as const, text: lines.join("\n") }] };
 }

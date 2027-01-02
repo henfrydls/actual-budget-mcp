@@ -8,7 +8,7 @@ import { resolveCategoryId } from '../../utils/resolvers.js';
 import { sectionHeader, formatTable } from '../../utils/formatters.js';
 import type { BudgetMonth, BudgetMonthGroup, BudgetMonthCategory } from '../../types.js';
 import { describeError } from '../../utils/errors.js';
-import { budgetMonthOrMissing } from '../../utils/budget-month.js';
+import { budgetMonthOrMissing, hasEnded, notEndedNote } from '../../utils/budget-month.js';
 
 export function registerGetCategoryBalance(server: Registrar): void {
   server.tool(
@@ -89,8 +89,10 @@ export function registerGetCategoryBalance(server: Registrar): void {
               formatMoney(found.spent),
               formatMoney(found.balance),
             ]);
-            totalSpent += found.spent;
-            monthsWithData++;
+            if (hasEnded(month)) {
+              totalSpent += found.spent;
+              monthsWithData++;
+            }
           } else {
             // Through the formatter, so a month with nothing in it is
             // written the way every other figure in the table is.
@@ -104,7 +106,8 @@ export function registerGetCategoryBalance(server: Registrar): void {
         if (monthsWithData > 0) {
           lines.push('');
           lines.push(
-            `${monthCount}-month avg spent: ${formatMoney(Math.round(totalSpent / monthsWithData))}`,
+            `${monthsWithData}-month avg spent: ${formatMoney(Math.round(totalSpent / monthsWithData))}`,
+            ...notEndedNote(monthRange),
           );
         }
 

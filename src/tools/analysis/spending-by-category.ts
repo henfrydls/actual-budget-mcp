@@ -2,8 +2,9 @@ import type { Registrar } from '../../utils/registrar.js';
 import { z } from 'zod';
 import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
-import { formatMoney, centsToAmount } from '../../utils/money.js';
+import { formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
+import { defaultStart, requireLimit, requireOrder } from '../../utils/date-range.js';
 import { sectionHeader, formatTable, formatPercent } from '../../utils/formatters.js';
 import { describeError } from '../../utils/errors.js';
 import { isIncome } from '../../utils/income.js';
@@ -18,7 +19,7 @@ export function registerSpendingByCategory(server: Registrar): void {
       start_date: z
         .string()
         .optional()
-        .describe('Start date (YYYY-MM-DD or natural language). Defaults to start of current month.'),
+        .describe("Start date (YYYY-MM-DD or natural language). Defaults to the 1st of this month, or of end_date's month if earlier."),
       end_date: z
         .string()
         .optional()
@@ -27,20 +28,22 @@ export function registerSpendingByCategory(server: Registrar): void {
         .boolean()
         .optional()
         .default(false)
-        .describe('Include income categories (default: false)'),
+        .describe('Include income categories'),
       limit: z
         .number()
         .optional()
         .default(20)
-        .describe('Maximum number of categories to show (default 20)'),
+        .describe('How many categories to show (default 20)'),
     },
     { title: 'Spending by category', readOnlyHint: true },
-    async ({ start_date, end_date, include_income, limit }) => {
+    async ({ start_date, end_date, include_income, limit = 20 }) => {
       try {
         await ensureConnection();
 
-        const startDate = resolveDate(start_date || 'start of month');
+        requireLimit(limit);
         const endDate = resolveDate(end_date);
+        const startDate = start_date ? resolveDate(start_date) : defaultStart(endDate);
+        requireOrder(startDate, endDate);
 
         const categories = await api.getCategories();
         const categoryMap = new Map(
@@ -74,8 +77,10 @@ export function registerSpendingByCategory(server: Registrar): void {
         // Sort by absolute spending (most spent first)
         const sorted = [...spending.entries()]
           .filter(([_, amount]) => amount !== 0)
-          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-          .slice(0, limit);
+          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+        // Only the table is cut. The totals and the shares are of everything,
+        // or a limit would change what was spent.
+        const shown = sorted.slice(0, limit);
 
         if (sorted.length === 0) {
           return {
@@ -122,7 +127,7 @@ export function registerSpendingByCategory(server: Registrar): void {
         ];
 
         const headers = ['Category', 'Group', 'Amount', '% of spending'];
-        const rows = sorted.map(([catId, amount]) => {
+        const rows = shown.map(([catId, amount]) => {
           const cat = categoryMap.get(catId);
           const group = cat && 'group_id' in cat ? groupMap.get((cat as any).group_id) : undefined;
           const share =
@@ -144,7 +149,11 @@ export function registerSpendingByCategory(server: Registrar): void {
         } else {
           lines.push(`Total: ${formatMoney(totalSpending)}`);
         }
-        lines.push(`Categories shown: ${sorted.length}`);
+        lines.push(
+          shown.length === sorted.length
+            ? `Categories shown: ${shown.length}`
+            : `Categories shown: ${shown.length} of ${sorted.length}. The figures above cover all of them.`,
+        );
 
         return { content: [{ type: 'text', text: lines.join('\n') }] };
       } catch (error) {

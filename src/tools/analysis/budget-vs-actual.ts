@@ -30,6 +30,16 @@ export function registerBudgetVsActual(server: Registrar): void {
         const month = resolveMonth(monthInput);
         const budget = (await api.getBudgetMonth(month)) as unknown as BudgetMonth;
 
+        const groups = (budget.categoryGroups as BudgetMonthGroup[]).filter((g) => !g.is_income);
+        const wanted = (groupFilter ?? '').trim().toLowerCase();
+        // "Over budget: 0 categories" about a group that is not there reads as
+        // good news.
+        if (wanted !== '' && !groups.some((g) => g.name.toLowerCase().includes(wanted))) {
+          throw new Error(
+            `No spending group matches "${groupFilter}". Available: ${groups.map((g) => g.name).join(', ')}`,
+          );
+        }
+
         const lines: string[] = [sectionHeader(`Budget vs Actual: ${month}`), ''];
 
         let overCount = 0;
@@ -37,14 +47,9 @@ export function registerBudgetVsActual(server: Registrar): void {
         let totalOverspend = 0;
         let totalUnderspend = 0;
 
-        for (const grp of budget.categoryGroups as BudgetMonthGroup[]) {
-          if (grp.is_income) continue;
+        for (const grp of groups) {
           if (!grp.categories || grp.categories.length === 0) continue;
-
-          if (groupFilter) {
-            const lower = groupFilter.toLowerCase();
-            if (!grp.name.toLowerCase().includes(lower)) continue;
-          }
+          if (!grp.name.toLowerCase().includes(wanted)) continue;
 
           lines.push(grp.name);
 
