@@ -119,6 +119,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A prerelease, or a patch to an older line, must not become what
+      # everyone who pulls `latest` gets.
+      - name: Is this the newest version?
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          newest=
+          if [ "$PRERELEASE" != true ]; then
+            published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+            newest=$(printf '%s\n' "$TAG" "$published" |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          fi
+          [ "$TAG" = "$newest" ] && latest=true || latest=false
+          echo "latest=$latest" | tee -a "$GITHUB_OUTPUT"
+
       - name: Tags
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -127,18 +146,22 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.newest.outputs.latest }}
+          # By itself the action adds `latest` to any version that is not a
+          # prerelease, an older one included.
+          flavor: latest=false
 
       - name: Tag both platforms together
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
+          VERSION: ${{ steps.meta.outputs.version }}
           AMD64: ${{ needs.image.outputs.amd64 }}
           ARM64: ${{ needs.image.outputs.arm64 }}
         run: |
           args=()
           while read -r tag; do [ -n "$tag" ] && args+=(--tag "$tag"); done <<< "$TAGS"
           docker buildx imagetools create "${args[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
-          platforms=$(docker buildx imagetools inspect "$IMAGE:latest" \
+          platforms=$(docker buildx imagetools inspect "$IMAGE:$VERSION" \
             --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')
           echo "$platforms"
           for platform in linux/amd64 linux/arm64; do

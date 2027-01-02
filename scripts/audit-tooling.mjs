@@ -78,7 +78,17 @@ const allowlistPath =
     : '.github/audit-allowlist.json';
 
 const allowed = JSON.parse(readFileSync(allowlistPath, 'utf8')).allowed ?? {};
-const { unallowed, carried, stale } = review(readAudit(args.includes('--stdin')), allowed);
+const audit = readAudit(args.includes('--stdin'));
+
+// When npm cannot reach the registry it prints an error, also as JSON, and
+// that reads as a tree with nothing wrong in it.
+if (audit?.error || typeof audit?.vulnerabilities !== 'object' || audit.vulnerabilities === null) {
+  const why = audit?.message || audit?.error?.summary || 'it has no list of vulnerabilities';
+  console.log(`::error::npm audit did not return a report, so nothing was checked: ${why}`);
+  process.exit(1);
+}
+
+const { unallowed, carried, stale } = review(audit, allowed);
 
 for (const found of carried) {
   console.log(`carried: ${found.ghsa} ${found.severity} in ${found.package}`);

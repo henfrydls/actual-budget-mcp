@@ -118,6 +118,21 @@ describe('the audit gate', () => {
     expect(stdout).toContain('take it out');
   });
 
+  it.each([
+    // What npm 10 prints when it cannot reach the registry.
+    [{ message: 'request failed, reason: ECONNREFUSED', error: { summary: '', detail: '' } }],
+    [{ error: { code: 'ENOTFOUND', summary: 'request failed' }, vulnerabilities: {} }],
+    [{}],
+    [{ vulnerabilities: null }],
+    [null],
+  ])('fails when npm gave no report: %j', (answer) => {
+    const { code, stdout } = run(answer, {});
+
+    expect(code).toBe(1);
+    expect(stdout).toContain('::error::npm audit did not return a report');
+    expect(stdout).not.toContain('no high or critical');
+  });
+
   it('ignores a via that is only the name of another package', () => {
     // npm puts both shapes in the same array: the advisory as an object, and
     // a plain string for a package that brought it in.
