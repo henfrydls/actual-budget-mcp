@@ -120,7 +120,7 @@ describe('the fields Actual stores by id', () => {
   });
 
   it('lists exactly the fields the engine takes a list on', () => {
-    // Measured one rule at a time: the four id fields plus payee_name and
+    // Measured one rule at a time: the id fields plus payee_name and
     // imported_payee. The engine's own table agrees, and says why: `notes`
     // disallows these operators by name, and the date, number and boolean
     // types do not offer them at all.
@@ -141,7 +141,7 @@ describe('the fields Actual stores by id', () => {
       const inner = body.slice(from, to);
       const type = /type:\s*"(\w+)"/.exec(inner)?.[1];
       if (type !== 'id' && type !== 'string') return;
-      if (/disallowedOps[\s\S]*?oneOf/.test(inner)) return;
+      if (/disallowedOps[\s\S]*?"oneOf"/.test(inner)) return;
       takesList.push(start[1]);
     });
 
@@ -253,14 +253,15 @@ describe('the fields Actual stores by id', () => {
       ...[...RULE_FIELDS].filter((field) => columns.has(field)),
       'payee_name',
       'category_group',
+      'account_group',
     ]);
     expect([...MATCHABLE_FIELDS].sort()).toEqual([...derived].sort());
   });
 
-  it('adds exactly the two fields the engine adds before a rule runs', () => {
-    // The pair above is hand-written, and this is what holds it honest: the
-    // function that prepares a transaction for the rules sets `payee_name`
-    // and `category_group`, and nothing else a rule field is named after. If
+  it('adds exactly the three fields the engine adds before a rule runs', () => {
+    // The list above is hand-written, and this is what holds it honest: the
+    // function that prepares a transaction for the rules sets `payee_name`,
+    // `category_group` and `account_group`, and nothing else a rule field is named after. If
     // a later version starts handing the rules a transfer or a split flag,
     // this fails and the refusal can be lifted.
     const from = bundle.indexOf('async function prepareTransactionForRules');
@@ -269,6 +270,7 @@ describe('the fields Actual stores by id', () => {
 
     expect(body).toContain('r.payee_name = payee.name');
     expect(body).toContain('r.category_group = category.cat_group');
+    expect(body).toContain('r.account_group =');
     for (const field of ['transfer', 'parent', 'saved']) {
       expect(body, `the engine now provides ${field}`).not.toContain(`r.${field} =`);
     }

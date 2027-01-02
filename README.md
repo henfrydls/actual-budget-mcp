@@ -9,7 +9,7 @@
 
 Talk to your budget. An MCP server that connects [Actual Budget](https://actualbudget.org/) to Claude and any other MCP client. Ask where the money went, get real analysis back, and let it write without holding your breath.
 
-- **Docker image on GHCR**: `ghcr.io/henfrydls/actual-budget-mcp`, for `linux/amd64` ([Docker](#option-7-docker), [Compose](#in-docker-with-a-volume), [Kubernetes](#in-kubernetes)). Also on npm and as a Claude Desktop extension.
+- **Docker image on GHCR**: `ghcr.io/henfrydls/actual-budget-mcp`, for `linux/amd64` and `linux/arm64` ([Docker](#option-7-docker), [Compose](#in-docker-with-a-volume), [Kubernetes](#in-kubernetes)). Also on npm and as a Claude Desktop extension.
 - **One budget or several** from the same server: list them in `ACTUAL_BUDGET_IDS` and a call can say which one it is for ([More than one budget](#more-than-one-budget)).
 - **stdio or HTTP**: over HTTP, reading and writing are two paths with a token each, and there is no write path until you set its token ([Running it over HTTP](#running-it-over-http)).
 - **Read-only mode**: `ACTUAL_READ_ONLY=1` leaves the write tools out, so the model never sees them ([Read-only mode](#read-only-mode)).
@@ -235,6 +235,9 @@ network.
 The image speaks stdio like every other option, so your client starts the
 container and owns its lifetime. To leave it running and reach it over HTTP
 instead, see [In Docker, with a volume](#in-docker-with-a-volume).
+
+It comes for `linux/amd64` and `linux/arm64`, so it also runs on a Raspberry Pi with a
+64-bit system.
 
 ```json
 {
@@ -930,7 +933,7 @@ reaches the processes that open the budgets. With one encrypted budget,
 
 Both the tool and the parameter cost context on every connection, so neither
 appears when there is one budget. Measured with two budgets configured, the
-full set goes from 42.7 KiB to 50.7 KiB of tool descriptions, which is 8.1 KiB
+full set goes from 42.7 KiB to 50.8 KiB of tool descriptions, which is 8.1 KiB
 more, a fifth again. With `ACTUAL_BUDGET_IDS` unset, what a client is sent is
 byte for byte what it was sent before any of this: no extra tool, no extra
 parameter, and no child process.
@@ -1447,6 +1450,15 @@ Stuck on something that is not listed here? [Tell me what tripped you up](https:
 
 **"Budget file is encrypted"**
 - Set `ACTUAL_ENCRYPTION_PASSWORD` with your encryption password
+
+**"Unable to decrypt file with this password"**
+- The encryption password is wrong, or the key was generated with Actual 27.1 or newer and this server is older than 0.14.1, which cannot open it
+
+**"We had an unknown problem opening", with the reason "file-has-reset"**
+- The budget has a new Sync ID, for example because a new encryption key was generated. Copy it from Settings > Show advanced settings > Sync ID into `ACTUAL_BUDGET_ID`
+
+**"The Actual server only accepts OpenID sign-ins"**
+- `ACTUAL_OPENID_ENFORCE` is on, and from Actual 27.1 that refuses the password. Use an [API key](#using-an-actual-api-key) instead
 
 **"Ambiguous name: matches X, Y"**
 - Be more specific. Instead of "Main", try "Main Checking" or "Main Savings"

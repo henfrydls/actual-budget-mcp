@@ -52,7 +52,7 @@ const monthAt = (offset: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth())}`;
 };
 
-/** The last month Actual has created, which `getBudgetMonths` does not list. */
+/** The last month Actual has created. */
 const lastCreated = async () => {
   const bounds = (await testInternal().send('get-budget-bounds' as never, undefined as never)) as {
     end: string;
@@ -280,18 +280,14 @@ describe.skipIf(skip)('hold_for_next_month and set_category_carryover', () => {
     expect(text).toContain(`Changed in ${from} and ${reach[reach.length - 1]}.`);
     expect(text).toContain(`Already on in ${reach.length - 2} of the other months.`);
     expect(text).not.toContain('already had carryover');
-    // The reach is the last month Actual has created, not the last one its
-    // API will list: measured, those differ by one, and the reply used to
-    // name the wrong month and then say the next would start without the
-    // flag, which had just been given it.
+    // The reach is the last month Actual has created. Up to 26.12 its API
+    // left that one out of the list and refused to read it; from 27.1 the
+    // two are the same, so nothing is written without being checked.
     const written = await lastCreated();
-    expect(written > reach[reach.length - 1]).toBe(true);
+    expect(written).toBe(reach[reach.length - 1]);
     expect(text).toContain(`from ${thisMonth} to ${written}`);
     expect(text).toContain('Months created after that start without it');
-    expect(text).toContain(
-      `The figures above stop at ${reach[reach.length - 1]}: Actual's API refuses to read its ` +
-        `last month, so ${written} is written and not checked here.`,
-    );
+    expect(text).not.toContain('not checked here');
   }, 120_000);
 
   it('counts them instead of naming them when there are many', async () => {

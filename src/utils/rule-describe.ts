@@ -63,11 +63,13 @@ export async function loadRuleNames(): Promise<RuleNames> {
   const groups = await api.getCategoryGroups();
   const payees = await api.getPayees();
   const accounts = await api.getAccounts();
+  const accountGroups = await api.getAccountGroups();
   const byId = new Map<string, string>([
     ...categories.filter((c) => 'group_id' in c).map((c) => [c.id, c.name] as const),
     ...groups.map((g) => [g.id, g.name] as const),
     ...payees.map((p) => [p.id, p.name] as const),
     ...accounts.map((a) => [a.id, a.name] as const),
+    ...accountGroups.map((g) => [g.id, g.name] as const),
   ]);
 
   // Which names do not identify what holds them, within their own kind. A
@@ -96,6 +98,7 @@ export async function loadRuleNames(): Promise<RuleNames> {
     groups.map((g) => ({ id: g.id, name: g.name })),
     payees.map((p) => ({ id: p.id, name: p.name })),
     accounts.map((a) => ({ id: a.id, name: a.name })),
+    accountGroups.map((g) => ({ id: g.id, name: g.name })),
   ];
   for (const kind of kinds) {
     const sameName = new Map<string, string[]>();
@@ -636,11 +639,13 @@ export function describeRule(rule: unknown, names: RuleNames): DescribedRule {
     if (action.op === 'set' && !SETTABLE_FIELDS.has(field)) {
       mark(
         actionLines,
-        field === 'category_group' ? 'nothing' : 'import-field',
-        field === 'category_group'
-          ? `warning: a rule cannot file a transaction under a group, and Actual keeps no ` +
+        field === 'category_group' || field === 'account_group' ? 'nothing' : 'import-field',
+        field === 'account_group'
+          ? `warning: a rule cannot change the group of an account, so this action does nothing.`
+          : field === 'category_group'
+            ? `warning: a rule cannot file a transaction under a group, and Actual keeps no ` +
               `column for it, so this action does nothing.`
-          : `warning: Actual keeps no ${field} column on a transaction, so every import ` +
+            : `warning: Actual keeps no ${field} column on a transaction, so every import ` +
               `with a transaction matching this rule fails as a whole and none of the ` +
               `batch arrives. Delete this rule.`,
       );

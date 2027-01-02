@@ -72,6 +72,23 @@ describe('session token authentication (OIDC servers)', () => {
     expect(init.mock.calls[0][0]).not.toHaveProperty('sessionToken');
   });
 
+  it('says what to use when the server only takes OpenID', async () => {
+    // What a 27.1 server answers to a password with ACTUAL_OPENID_ENFORCE on.
+    process.env.ACTUAL_PASSWORD = 'zz-invented';
+    init.mockRejectedValue(
+      Object.assign(new Error('Authentication failed: openid-enforced'), { code: 'openid-enforced' }),
+    );
+    const { ensureConnection } = await import('../../connection.js');
+
+    const message = await ensureConnection().catch((e: Error) => e.message);
+
+    expect(message).toContain('only accepts OpenID sign-ins');
+    expect(message).toContain('API key');
+    expect(message).toContain('ACTUAL_SESSION_TOKEN');
+    expect(message).not.toContain('wrong password');
+    expect(message).not.toContain('zz-invented');
+  });
+
   it('prefers the token when both are set, rather than silently picking one', async () => {
     process.env.ACTUAL_PASSWORD = 'hunter2';
     process.env.ACTUAL_SESSION_TOKEN = 'tok-abc';

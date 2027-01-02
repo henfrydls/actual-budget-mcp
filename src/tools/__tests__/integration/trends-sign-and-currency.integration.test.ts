@@ -21,6 +21,10 @@ import { withCurrentCurrency } from '../../../utils/currency.js';
 
 const skip = process.env.SKIP_ACTUAL_INTEGRATION === '1';
 
+/** A budget starts three months back, so a month written out here runs out. */
+const now = new Date();
+const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
 type Handler = (args: Record<string, unknown>) => Promise<{
   content: Array<{ type: string; text: string }>;
   isError?: boolean;
@@ -368,17 +372,17 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
     // does not return — and a test that seeded it there passed while the tool
     // found nothing on a real budget.
     await internal.send('preferences/save', { id: 'defaultCurrencyCode', value: 'JPY' });
-    await api.setBudgetAmount('2026-09', from, 200_000_000);
+    await api.setBudgetAmount(thisMonth, from, 200_000_000);
 
     await writeHandlerFor(registerTransferBetweenCategories)({
       from: 'Origen',
       to: 'Destino',
       amount: 100,
-      month: '2026-09',
+      month: thisMonth,
     });
 
     // The money, read back from the budget: ¥100 at two implied decimals.
-    const month = (await api.getBudgetMonth('2026-09')) as unknown as {
+    const month = (await api.getBudgetMonth(thisMonth)) as unknown as {
       categoryGroups: { categories: { id: string; budgeted: number }[] }[];
     };
     const budgeted = new Map(
@@ -386,7 +390,7 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
     );
     expect(budgeted.get(to), 'moved the wrong amount of yen').toBe(10_000);
 
-    const note = (await internal.send('notes-get', { id: 'budget-2026-09' })) as {
+    const note = (await internal.send('notes-get', { id: `budget-${thisMonth}` })) as {
       note?: string;
     } | null;
     const line = String(note?.note ?? '').split('\n').pop() ?? '';
@@ -408,19 +412,19 @@ describe.skipIf(skip)('a change of direction, and the budget currency', () => {
       to = await api.createCategory({ name: 'Destino', group_id: group } as never);
     }, 'currency-note-absent');
 
-    await api.setBudgetAmount('2026-09', from, 200_000_000);
+    await api.setBudgetAmount(thisMonth, from, 200_000_000);
     const result = await handlerFor(registerTransferBetweenCategories)({
       from: 'Origen',
       to: 'Destino',
       amount: 100,
-      month: '2026-09',
+      month: thisMonth,
     });
 
     expect(result.isError).toBeFalsy();
     const internal = getInternal() as unknown as {
       send: (m: string, a?: unknown) => Promise<unknown>;
     };
-    const note = (await internal.send('notes-get', { id: 'budget-2026-09' })) as {
+    const note = (await internal.send('notes-get', { id: `budget-${thisMonth}` })) as {
       note?: string;
     } | null;
     expect(String(note?.note ?? '')).toContain('100.00');

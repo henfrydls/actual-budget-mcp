@@ -38,23 +38,18 @@ function carryoverOf(
  * left a row in `zero_budgets` for every month to the following October, the
  * thirteenth included.
  *
- * `getBudgetMonths()` is one month short of that, and not by accident:
- * `api/budget-months` asks the same handler for the bounds and then calls
- * `monthUtils.range(start, end)`, which excludes the end. So the public list
- * ended at 2027-09 while the write reached 2027-10, and the reply named the
- * wrong last month and said the next one would start without the flag, when
- * that month had just been given it.
+ * Up to Actual 26.12, `getBudgetMonths()` was one month short of that: it
+ * left the end out, so the public list ended at 2027-09 while the write
+ * reached 2027-10, and the reply named the wrong last month. From 27.1 the
+ * list has it (actualbudget/actual#9758), and it is read back like the rest.
  *
  * `get-budget-bounds` is where the real end comes from. It is an internal
  * handler, reached the way `repair_sync` and `transfer_between_categories`
  * reach theirs, and it is the same call `getBudgetMonths()` makes one step
  * further down, so it costs nothing extra and creates nothing that was not
  * created already. If it ever goes away, the listed months are still an
- * answer, one month short, rather than an error.
- *
- * The last month cannot be read back: `api/budget-month` validates against
- * that same exclusive list and answers "No budget exists" for it. So it is
- * written and not checked, and the reply says so rather than counting it.
+ * answer rather than an error. And if the list is ever short again, the
+ * reply says which month was written and not checked.
  */
 async function monthsTouched(
   from: string,
@@ -64,7 +59,7 @@ async function monthsTouched(
   return { written: monthsBetween(from, end), readable, end };
 }
 
-/** The last month Actual has created, which is one past what it will list. */
+/** The last month Actual has created, whether or not it lists it. */
 async function lastCreatedMonth(readable: string[], from: string): Promise<string> {
   const listed = readable[readable.length - 1] ?? from;
   try {
@@ -76,8 +71,8 @@ async function lastCreatedMonth(readable: string[], from: string): Promise<strin
     }
   } catch {
     // Behind a caret range like every other internal handler this server
-    // reaches for. Being one month short is better than failing a write
-    // that has already happened.
+    // reaches for. The listed months are better than failing a write that
+    // has already happened.
   }
   return listed;
 }
@@ -239,9 +234,9 @@ export function registerSetCategoryCarryover(server: Registrar): void {
             }
           }
           const already = readable.length - changed.length;
-          // The months the write reached that cannot be read back. Normally
-          // one, the last: Actual's API refuses to read it, so it is written
-          // and not checked rather than counted as unchanged.
+          // The months the write reached that cannot be read back. None from
+          // Actual 27.1. Before, the last one: written and not checked,
+          // rather than counted as unchanged.
           const unchecked = written.filter((m) => !readable.includes(m));
           const lastRead = readable[readable.length - 1] ?? month;
 
