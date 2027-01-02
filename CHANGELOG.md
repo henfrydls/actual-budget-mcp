@@ -1,5 +1,132 @@
 # Changelog
 
+## 0.15.0
+
+Scheduled payments can now be created, changed and finished, transactions can
+be linked to them, and two payees can be merged into one.
+
+It also brings the fixes of a full review of the code. Some calls that used to
+go through are now refused: see the next section before you update.
+
+### What behaves differently
+
+- `create_transfer` stops when that amount already left the source account
+  within a day, as an imported payment does. It used to take it out twice.
+  `allow_duplicate` still goes ahead.
+- `create_transfer` refuses zero and negative amounts. A negative one was
+  recorded as if it were positive.
+- `update_budget_amount` refuses a category with no budgeted figure, which is
+  income outside a tracking budget. It said it had changed it, and had not.
+- `create_split_transaction` refuses one of your accounts as the payee. Use
+  `create_transfer`.
+- `delete_category` and `delete_category_group` refuse a `transfer_to` that is
+  deleted in the same call. The transactions ended up with no category.
+- A day that does not exist, such as `2026-02-31`, is an error. So are `limit`
+  or `months` below 1 or with decimals, a start date after the end date, and a
+  group name that `budget_vs_actual` does not find.
+- A server address without `http://` or `https://`, such as `localhost:5006`,
+  is refused at startup.
+- Averages in `category_trends`, `monthly_summary` and `get_category_balance`
+  leave out the month in progress. The last two also leave out the empty months
+  before your first activity. The reply says so, and the figures can be others.
+
+### Create and change scheduled payments (#297, #357)
+
+`save_schedule` is a new tool. Without `schedule` it creates one, and with the
+name or id of an existing one it changes it. `finished: true` ends it, for a
+subscription you cancelled, and `finished: false` starts it again.
+
+- The first call saves nothing. It says whether this is a new schedule or a
+  change, and shows the next dates. Nothing is saved until `confirm: true`.
+- If an active schedule has the same payee and account, the preview names it,
+  so that a change does not end up as a second schedule.
+- New schedules wait to be approved. One that posts by itself keeps doing it,
+  and the preview says which transactions Actual is about to create.
+- Renaming one that a budget template uses by name breaks that template, and
+  the preview names its category.
+
+Deleting a schedule, taking off its payee or its account, and days such as the
+last Friday of the month are still done in Actual. The `chat` toolset does not
+include this tool.
+
+### Link transactions to a schedule (#297, #356)
+
+`update_transaction` takes `schedule`, the name or id of a schedule, or `null`
+to unlink. With `transaction_ids` it links a list, after a preview. Nothing else
+on the transaction changes.
+
+If the date of the schedule has already passed, Actual then counts it as paid:
+it moves a repeating one to its next date and finishes one that happens once.
+Unlinking does not undo that.
+
+`get_schedules` shows the id of each schedule.
+
+### Merge payees (#149, #359)
+
+`delete_payee` takes `merge_into`, the payee that stays. It gets the
+transactions, rules and schedules of the one that goes away.
+
+- The first call changes nothing and says how much moves. Merging needs
+  `confirm: true` and `confirm_name`, and it cannot be undone.
+- The preview names the rules that would contradict each other, and the saved
+  filters, reports and dashboard widgets that would find something else. Actual
+  does not update those.
+- The payee of an account is refused, on either side.
+
+### Days that a month does not have
+
+Actual 27.1, which this server uses since 0.14.1, changed the dates of some
+schedules. One on the 29th, 30th or 31st now falls on the last day of the
+months that do not have that day, and a yearly one on 29 February falls on the
+28th in the other years. Actual apps older than 27.1 skip those months and
+years, so they can show other dates for the same schedule.
+
+### Other fixes
+
+Figures:
+
+- `spending_by_category` and `get_transactions` add up everything that matches,
+  and not only the rows that fit in `limit`.
+- With only an `end_date` in an earlier month, both start on the first of that
+  month. They found nothing before.
+- `balance_history` is right when its `end_date` is after today.
+- `spending_projection` says `OVER` for a category past its budget. It said
+  `Paid`.
+- Income filed in a spending group counts as income in `monthly_summary` and
+  `get_budget_month`.
+
+Writing:
+
+- When something fails after a change was saved or sent, the reply says so, and
+  the change is not made twice by trying again.
+- Deleting one side of a transfer names the row in the other account, which
+  Actual deletes too.
+- The previews of a category and a payee count the parts of splits.
+- `get_rules` marks the rules that write a date that does not exist. Some of
+  them stop a whole import.
+- A blank name no longer picks the only account, category or payee there is.
+
+Several budgets:
+
+- With `ACTUAL_BUDGET_IDS` in the `.env` of a clone, the server kept starting
+  processes and never answered.
+- `ACTUAL_BUDGET_WORKERS` is never exceeded, and a large budget has more than a
+  minute to open the first time.
+- `NODE_USE_ENV_PROXY` and `NODE_TLS_REJECT_UNAUTHORIZED` reach every budget.
+- `--verify` checks every budget in the list.
+
+Startup and containers:
+
+- Two containers on one volume no longer write to the same budget cache. If a
+  container is killed and comes back within a minute, it uses another folder
+  that time and downloads the budget again.
+- Spaces around the server address and the Sync ID are ignored.
+- `repair_sync` works with an IPv6 address.
+
+### Thanks
+
+@passabilities asked for creating, editing and linking schedules (#297).
+
 ## 0.14.2
 
 A security fix. Update if you use this server with a client that starts it in

@@ -146,7 +146,7 @@ runs. To avoid that, install the server once, from your home folder, and add it
 by its name:
 
 ```bash
-npm install -g actual-budget-mcp@0.14.2
+npm install -g actual-budget-mcp@0.15.0
 claude mcp add actual-budget-mcp -e ACTUAL_SERVER_URL=http://localhost:5006 -e ACTUAL_PASSWORD=your-password -e ACTUAL_BUDGET_ID=your-budget-id -- actual-budget-mcp
 ```
 
