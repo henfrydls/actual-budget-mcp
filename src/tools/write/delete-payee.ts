@@ -7,10 +7,8 @@ import { resolvePayeeId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
 import { deletionReply, requireConfirmation, type DeletionOutcome } from '../../utils/confirm.js';
 import { queueTransactionWrite } from '../../utils/transaction-writes.js';
+import { countWithPayee } from '../../utils/affected-transactions.js';
 import { syncNow } from '../../utils/sync-clock.js';
-
-const ALL_TIME_START = '1900-01-01';
-const ALL_TIME_END = '9999-12-31';
 
 export interface DeletePayeeInput {
   payee: string;
@@ -48,12 +46,7 @@ export async function deletePayeeGuarded(
     );
   }
 
-  const accounts = await api.getAccounts();
-  let affected = 0;
-  for (const account of accounts) {
-    const txns = await api.getTransactions(account.id, ALL_TIME_START, ALL_TIME_END);
-    affected += txns.filter((t) => t.payee === payeeId).length;
-  }
+  const affected = await countWithPayee(payeeId);
 
   const confirmation = requireConfirmation({
     subject: `Payee: ${payeeName}`,

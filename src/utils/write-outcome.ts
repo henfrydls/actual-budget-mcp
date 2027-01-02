@@ -32,6 +32,18 @@ export function mayHaveBeenApplied(error: unknown): boolean {
   return /unknown problem opening/i.test(text) || /out-of-sync/i.test(text);
 }
 
+/**
+ * Whether to look for the row before reporting this error.
+ *
+ * `added` is whether Actual had already taken the transaction. After that any
+ * failure comes from a later step, such as putting a category back, and the
+ * row is in the budget whatever the error says. Reported as a plain error it
+ * reads as nothing written, and the retry records it twice.
+ */
+export function needsChecking(error: unknown, added: boolean): boolean {
+  return added || mayHaveBeenApplied(error);
+}
+
 export interface WriteProbe {
   /** The id written with the transaction, used to find it again. */
   marker: string;

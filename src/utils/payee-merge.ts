@@ -5,7 +5,7 @@ import { resolvePayeeIn } from './resolvers.js';
 import { describeRule, loadRuleNames } from './rule-describe.js';
 import { ruleTest, type RuleCondition } from './rule-match.js';
 import { syncNow } from './sync-clock.js';
-import { transactionsQuery } from './transaction-query.js';
+import { countWithPayee } from './affected-transactions.js';
 
 export interface MergePayeeInput {
   payee: string;
@@ -67,14 +67,6 @@ function findMergeable(payees: Payee[], nameOrId: string, field: string): Payee 
   } catch (error) {
     throw new Error(`${describeError(error)} ${NOTHING}`);
   }
-}
-
-/** How many transactions have this payee. A split counts once, with its parts. */
-async function countTransactions(payee: string): Promise<number> {
-  const { data } = (await api.runQuery(
-    transactionsQuery('all').filter({ payee }).select(['id', 'parent_id']) as never,
-  )) as { data: Array<{ id: string; parent_id: string | null }> };
-  return new Set(data.map((row) => row.parent_id ?? row.id)).size;
 }
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -280,8 +272,8 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
     name?: string | null;
     payee?: string | null;
   }>).filter((s) => s.payee === from.id);
-  const moved = await countTransactions(from.id);
-  const had = await countTransactions(to.id);
+  const moved = await countWithPayee(from.id);
+  const had = await countWithPayee(to.id);
 
   const names = await loadRuleNames();
   const say = (rule: Rule) => {
@@ -350,7 +342,7 @@ export async function mergePayeeGuarded(input: MergePayeeInput): Promise<Deletio
       lines: [`${goes} could not be merged: it is still in the budget.`],
     };
   }
-  const total = left && (await countTransactions(to.id).catch(() => null));
+  const total = left && (await countWithPayee(to.id).catch(() => null));
   return {
     deleted: true,
     lines: [

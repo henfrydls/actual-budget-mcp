@@ -3,6 +3,7 @@ import { fakeQ, lastQuery } from './fake-query.js';
 
 vi.mock('@actual-app/api', () => ({
   default: {},
+  getPayees: vi.fn().mockResolvedValue([]),
   getAccounts: vi.fn().mockResolvedValue([
     { id: 'acc-1', name: 'Checking', closed: false, offbudget: false },
   ]),

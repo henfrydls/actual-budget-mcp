@@ -6,7 +6,7 @@ import { amountToCents, formatMoney } from '../../utils/money.js';
 import { resolveDate } from '../../utils/dates.js';
 import { resolveAccountId } from '../../utils/resolvers.js';
 import { describeError } from '../../utils/errors.js';
-import { mayHaveBeenApplied, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
+import { needsChecking, verifyFailedWrite, WriteReportedError } from '../../utils/write-outcome.js';
 import {
   newWriteMarker,
   findByMarker,
@@ -26,6 +26,7 @@ import {
   describePossibleDuplicates,
   findUnlinkedCounterpart,
   describeCounterpartClash,
+  describeSourceClash,
 } from '../../utils/duplicate-check.js';
 import { syncNow } from '../../utils/sync-clock.js';
 
@@ -75,7 +76,15 @@ export function registerCreateTransfer(server: Registrar): void {
           throw new Error('Cannot transfer to the same account. Nothing was created.');
         }
         const txnDate = resolveDate(date);
-        const amountCents = amountToCents(Math.abs(amount));
+        // A negative amount used to be recorded in the direction the accounts
+        // gave, which is the opposite of what whoever writes one means.
+        const amountCents = Number.isFinite(amount) ? amountToCents(amount) : 0;
+        if (amountCents <= 0) {
+          throw new Error(
+            `Amount must be a positive number. Got ${amount}. To move money the other way, swap ` +
+              'from_account and to_account. Nothing was created.',
+          );
+        }
 
         // Find the transfer payee for the destination account
         const payees = await api.getPayees();
@@ -91,9 +100,7 @@ export function registerCreateTransfer(server: Registrar): void {
         // write: the source account, this date, this amount (#98).
         //
         // The row this writes is the one to compare, whichever way the caller
-        // phrased it. Note that this tool cannot phrase it both ways: it takes
-        // the absolute value, so -100 from B to A is a transfer *from B*, a
-        // different movement. What does write the same two rows is the payee
+        // phrased it. What also writes the same two rows is the payee
         // shortcut in `create_transaction`, where the sign chooses the
         // direction, and a transfer made that way is found here.
         //
@@ -128,7 +135,27 @@ export function registerCreateTransfer(server: Registrar): void {
             };
           }
 
-          const existing = await findPossibleDuplicates(fromId, txnDate, -amountCents);
+          // And the account the money leaves, where the bank can have brought
+          // the payment in as an ordinary row.
+          const unlinked = await findUnlinkedCounterpart(fromId, txnDate, amountCents, {
+            alreadyPulled: true,
+          });
+          if (unlinked.length > 0) {
+            const fromName =
+              (await api.getAccounts()).find((a) => a.id === fromId)?.name ?? from_account;
+            return {
+              content: [
+                {
+                  type: 'text' as const,
+                  text: describeSourceClash(unlinked, fromName, transferPayee.id).join('\n'),
+                },
+              ],
+            };
+          }
+
+          const existing = await findPossibleDuplicates(fromId, txnDate, -amountCents, {
+            alreadyPulled: true,
+          });
           const sameTransfer = existing.filter(
             (t) => t.isTransfer && t.payeeId === transferPayee.id,
           );
@@ -178,18 +205,20 @@ export function registerCreateTransfer(server: Registrar): void {
         // The rows that moved money: the one written, or its parts when a rule
         // split it.
         let moved: SavedRow[] = [];
+        let added = false;
 
         try {
           await api.addTransactions(fromId, [transaction as any], {
             runTransfers: true,
           });
+          added = true;
           const saved = await findSavedRow(marker);
           if (saved?.isParent) moved = (await findSavedParts([saved.id])) ?? [];
           else if (saved) moved = [saved];
           if (cleared ?? true) await clearMatchingRows(moved);
           await syncNow();
         } catch (error) {
-          if (!mayHaveBeenApplied(error)) throw error;
+          if (!needsChecking(error, added)) throw error;
           const { verdict, message } = await verifyFailedWrite(error, {
             action: 'The transfer',
             whereToLook: `${fromAcct?.name || fromId} on ${txnDate}`,

@@ -50,6 +50,15 @@ const month = (budgeted: number | undefined) => ({
   ],
 });
 
+/** A budget that keeps what it is sent, since the tool reads it back. */
+function holds(cents: number): void {
+  let now = cents;
+  vi.mocked(api.getBudgetMonth).mockImplementation(async () => month(now) as never);
+  vi.mocked(api.setBudgetAmount).mockImplementation(async (_month, _id, value) => {
+    now = value as number;
+  });
+}
+
 /**
  * The parts of `update_budget_amount` the engine cannot show.
  *
@@ -67,7 +76,7 @@ describe('update_budget_amount', () => {
     // Pinned because it could be fixed at 0.00 with the whole suite green: the
     // two figures around it would still be right and the line between them
     // would be a lie.
-    vi.mocked(api.getBudgetMonth).mockResolvedValue(month(250000) as never);
+    holds(250000);
 
     const result = await handlerFor()({ category: 'Health', amount: 4000, month: '2026-09' });
 
@@ -78,7 +87,7 @@ describe('update_budget_amount', () => {
   });
 
   it('reports a negative change as negative', async () => {
-    vi.mocked(api.getBudgetMonth).mockResolvedValue(month(400000) as never);
+    holds(400000);
 
     const result = await handlerFor()({ category: 'Health', amount: 2500, month: '2026-09' });
 
@@ -104,7 +113,7 @@ describe('update_budget_amount', () => {
 
     await handlerFor()({ category: 'Health', amount: 1000, month: '2026-09' });
 
-    expect(order).toEqual(['read', 'write', 'sync']);
+    expect(order).toEqual(['read', 'write', 'sync', 'read']);
   });
 
   it('syncs on the delta path too', async () => {
@@ -122,7 +131,7 @@ describe('update_budget_amount', () => {
 
     await handlerFor()({ category: 'Health', amount: 1000, month: '2026-09', mode: 'delta' });
 
-    expect(order).toEqual(['read', 'write', 'sync']);
+    expect(order).toEqual(['read', 'write', 'sync', 'read']);
   });
 
   it('leaves no unhandled rejection behind when a delta fails', async () => {
@@ -156,10 +165,8 @@ describe('update_budget_amount', () => {
   it('keeps the queue moving after one delta fails', async () => {
     // A rejection must not wedge everything behind it. Without the two-sided
     // continuation the next delta never settles and the tool hangs.
-    vi.mocked(api.getBudgetMonth).mockResolvedValue(month(0) as never);
-    vi.mocked(api.setBudgetAmount)
-      .mockRejectedValueOnce(new Error('engine said no'))
-      .mockResolvedValue(undefined as never);
+    holds(0);
+    vi.mocked(api.setBudgetAmount).mockRejectedValueOnce(new Error('engine said no'));
 
     const handler = handlerFor();
     const failed = await handler({

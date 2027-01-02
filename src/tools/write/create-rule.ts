@@ -4,6 +4,7 @@ import * as api from '@actual-app/api';
 import { ensureConnection } from '../../connection.js';
 import { resolvePayeeIn, resolveByWholeName } from '../../utils/resolvers.js';
 import { amountToCents, formatMoney, STORED_DECIMAL_PLACES } from '../../utils/money.js';
+import { isRealDay } from '../../utils/dates.js';
 import { describeError } from '../../utils/errors.js';
 import {
   AMOUNT_OPS,
@@ -445,6 +446,15 @@ export async function readRuleAction(
   // what it costs lands on whoever next imports a transaction that matches
   // it, which may be weeks later and is not traceable back to here.
   if (!SETTABLE_FIELDS.has(field)) throw new Error(refuseSettingField(field));
+
+  // Actual saves any text here, and the import that meets it fails or stores a
+  // day that does not exist. Words like "yesterday" are refused and not worked
+  // out: the rule would keep the day it was created on.
+  if (field === 'date' && !isRealDay(String(value))) {
+    throw new Error(
+      `A rule can only set date to a fixed day that exists, as YYYY-MM-DD. Got "${value}".`,
+    );
+  }
 
   const { stored, matched } = await resolveRuleValue(field, 'is', value, 'action');
   const lines = matched.length > 0 ? [`  Action ${field}: ${matched.join(', ')}`] : [];

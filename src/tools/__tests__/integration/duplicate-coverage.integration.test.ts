@@ -203,11 +203,10 @@ describe.skipIf(skip)('duplicate checks on every create path', () => {
       expect(second.content[0].text).toMatch(/already exists/i);
     }, 60_000);
 
-    it('does not count an unlinked row as the other half of a transfer', async () => {
+    it('does not add a transfer on top of an unlinked row', async () => {
       // A row can carry a transfer payee without being a transfer: an import
-      // that did not link the two sides leaves one. It looks like half a
-      // movement and is not one, so the transfer asked for afterwards is the
-      // first real one and has to go through.
+      // that did not link the two sides leaves one. This used to go through,
+      // as the first real transfer, and took the amount out a second time.
       await budget('dup-transfer-unlinked');
       const payees = await api.getPayees();
       const toRetiro = payees.find(
@@ -223,8 +222,16 @@ describe.skipIf(skip)('duplicate checks on every create path', () => {
 
       const result = await move();
 
-      expect(await count(digital)).toBe(before + 1);
-      expect(result.content[0].text).toMatch(/Transfer created/i);
+      const text = result.content[0].text;
+      expect(await count(digital)).toBe(before);
+      expect(text).toMatch(/nothing was created/);
+
+      // The way out it gives. Setting the payee it already has does nothing.
+      expect(text).toContain('delete it with delete_transaction');
+      expect(text).not.toContain('update_transaction');
+      await api.deleteTransaction(/id: (\S+)/.exec(text)![1]);
+      expect((await move()).content[0].text).toMatch(/Transfer created/i);
+      expect(await count(digital)).toBe(before);
     }, 60_000);
 
     it('allows a second one when told to', async () => {

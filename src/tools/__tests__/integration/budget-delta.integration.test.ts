@@ -210,7 +210,7 @@ describe.skipIf(skip)('update_budget_amount delta mode', () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('nothing to start from');
+    expect(result.content[0].text).toMatch(/no budgeted figure .* so nothing was changed/);
     const after = (await api.getBudgetMonth(MONTH)) as unknown as BudgetMonth;
     expect(after.totalBudgeted).toBe(before.totalBudgeted);
   }, 60_000);

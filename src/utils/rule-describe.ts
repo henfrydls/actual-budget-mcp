@@ -10,6 +10,7 @@ import {
   looksLikeAnId,
 } from './rule-fields.js';
 import { describeRecurrence } from './schedule-recurrence.js';
+import { isRealDay } from './dates.js';
 import { formatMoney } from './money.js';
 
 /**
@@ -348,6 +349,36 @@ function textWhereActionFigureBelongs(
 }
 
 /**
+ * An action on the date holding something that is not a day.
+ *
+ * Measured, on a batch of two where one row matches: text, an empty value and
+ * nothing at all each stop the whole batch, and a day that does not exist goes
+ * through and is saved on the transaction as it is.
+ */
+function badActionDate(
+  field: string,
+  value: unknown,
+  options: unknown,
+): { kind: string; text: string } | null {
+  if (field !== 'date' || hasOwnTemplate(options)) return null;
+  const text = typeof value === 'string' ? value : '';
+  if (isRealDay(text)) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? {
+        kind: 'unreal-date',
+        text:
+          `warning: "${text}" is a date that does not exist, and every transaction this rule ` +
+          'matches is saved with it. Change it with update_rule or in Actual.',
+      }
+    : {
+        kind: 'import-date',
+        text:
+          'warning: this is not a date Actual can read, so every import with a transaction ' +
+          'matching this rule fails and none of the batch arrives. Change it with update_rule or in Actual.',
+      };
+}
+
+/**
  * An action on a figure holding nothing at all (#183).
  *
  * Not the same fault as the text of a figure, and not the same cost.
@@ -668,6 +699,11 @@ export function describeRule(rule: unknown, names: RuleNames): DescribedRule {
     const actionAsWord = wordWhereActionBooleanBelongs(field, action.value, action.options);
     if (actionAsWord !== null) {
       mark(actionLines, actionAsWord.kind, actionAsWord.text);
+      continue;
+    }
+    const date = action.op === 'set' ? badActionDate(field, action.value, action.options) : null;
+    if (date !== null) {
+      mark(actionLines, date.kind, date.text);
       continue;
     }
     const bad = brokenValues(names, field, action.value);

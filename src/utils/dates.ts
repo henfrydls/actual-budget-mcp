@@ -59,7 +59,7 @@ export function resolveMonth(input?: string): string {
     return formatMonth(d.getFullYear(), d.getMonth());
   }
 
-  const haceMesesMatch = trimmed.match(/^hace\s+(\d+)\s+meses?$/);
+  const haceMesesMatch = trimmed.match(/^hace\s+(\d+)\s+mes(?:es)?$/);
   if (haceMesesMatch) {
     const n = parseInt(haceMesesMatch[1], 10);
     const d = new Date(now.getFullYear(), now.getMonth() - n, 1);
@@ -85,6 +85,13 @@ export function resolveMonth(input?: string): string {
   );
 }
 
+/** Whether this is YYYY-MM-DD and a day of the calendar. */
+export function isRealDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split('-').map(Number);
+  return formatDate(new Date(year, month - 1, day)) === text;
+}
+
 export function resolveDate(input?: string): string {
   const now = new Date();
 
@@ -94,8 +101,12 @@ export function resolveDate(input?: string): string {
 
   const trimmed = input.trim().toLowerCase();
 
-  // Already in YYYY-MM-DD format
+  // Already in YYYY-MM-DD format. Actual turns it into a number without looking
+  // at it, so 2026-02-31 would be saved as it is.
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    if (!isRealDay(trimmed)) {
+      throw new Error(`"${input}" is not a day that exists. Use YYYY-MM-DD.`);
+    }
     return trimmed;
   }
 
