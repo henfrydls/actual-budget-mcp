@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.14.2
+
+A security fix. Update if you use this server with a client that starts it in
+the folder you have open, as Claude Code does.
+
+### The `.env` of the open folder is no longer read
+
+The server read the `.env` of the folder it was started in. In a client like
+that, this is the `.env` of whatever project you open, and a hostile one could
+set any variable you had not set yourself. It could:
+
+- run code from that project, with your Actual password within its reach. This
+  needs a server set up for several budgets, or somebody who knows your Sync ID
+- turn on the HTTP mode, with write access and a token of their choosing
+- turn off the check of HTTPS certificates
+
+Now it only reads the `.env` in the folder of the server itself, which is where
+the instructions for running from source put it.
+
+### What to change
+
+Nothing, if your settings are in the configuration of your MCP client, in the
+desktop extension, or in the environment of a container.
+
+If you kept them in a `.env` in the folder you start the server from, they are
+no longer read, and that includes `--verify`. Move them to the configuration of
+your client, or to the environment. When that file has settings that start with
+`ACTUAL_`, the server says in its log that it did not read it. A clone of this
+repository with its `.env` inside works as before.
+
 ## 0.14.1
 
 Support for Actual 27.1, an image for arm64, and a connection test that uses
